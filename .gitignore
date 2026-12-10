@@ -1,0 +1,4 @@
+.env
+.env.*
+*.gif
+__pycache__/
