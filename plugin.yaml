@@ -14,12 +14,28 @@ optional_env:
     description: GIPHY API key (approved integration)
     url: https://developers.giphy.com/dashboard/
     secret: true
+  - name: GIFS_API_KEY
+    description: Optional GIFs.so API key
+    url: https://gifs.so/docs
+    secret: true
 config_schema:
   primary_provider:
     type: str
     default: giphy
-    description: Primary approved provider for automatic searches (giphy or klipy).
+    description: Primary approved provider for automatic searches (giphy, klipy or gifs_so).
   fallback_enabled:
     type: bool
     default: true
-    description: Allow automatic searches to try the other configured approved provider.
+    description: Allow automatic searches to try the remaining configured approved providers.
+  default_limit:
+    type: int
+    default: 10
+    description: Default number of GIFs per search (1 to configured maximum).
+  max_results:
+    type: int
+    default: 50
+    description: Maximum results per search (1 to 50).
+  gifs_so_anonymous:
+    type: bool
+    default: false
+    description: Opt in to GIFs.so anonymous searches when no key is configured.

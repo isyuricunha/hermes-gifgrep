@@ -57,7 +57,7 @@ class ClientTest(unittest.TestCase):
 
     def test_input_validation(self):
         for query, provider, limit in [("", "klipy", 5), ("cat", "tenor", 5),
-                                      ("cat", "klipy", True), ("cat", "klipy", 11),
+                                      ("cat", "klipy", True), ("cat", "klipy", 51),
                                       ("cat\n", "klipy", 5)]:
             with self.assertRaises(client.GifError):
                 client.search(query, provider, limit)

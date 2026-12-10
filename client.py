@@ -4,10 +4,17 @@ import os
 import re
 import shutil
 import subprocess
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlencode
+from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
+from urllib.error import HTTPError, URLError
+import ssl
+import socket
 
-KEYS = {"klipy": "KLIPY_API_KEY", "giphy": "GIPHY_API_KEY"}
-ATTRIBUTION = {"klipy": "Powered by KLIPY", "giphy": "Powered by GIPHY"}
+KEYS = {"giphy": "GIPHY_API_KEY", "klipy": "KLIPY_API_KEY", "gifs_so": "GIFS_API_KEY"}
+DEFAULT_ORDER = tuple(KEYS)
+GIFS_ENDPOINT = "https://gifs.so/api/rest/gifs"
+MAX_RESPONSE = 512_000
+ATTRIBUTION = {"klipy": "Powered by KLIPY", "giphy": "Powered by GIPHY", "gifs_so": "Powered by GIFs.so"}
 KLIPY_HOSTS = {"static.klipy.com", "static1.klipy.com", "static2.klipy.com"}
 
 
@@ -24,6 +31,8 @@ def media_url(value, provider):
         return False
     if any(ord(c) <= 32 or ord(c) >= 127 or c in '<>()\\' for c in value):
         return False
+    if provider == "gifs_so":
+        return bool(re.fullmatch(r"https://media\.gifs\.so/assets/[a-f0-9]{64}\.gif", value))
     try:
         parsed = urlsplit(value)
         host = parsed.hostname or ""
@@ -44,32 +53,44 @@ def clean_text(value, limit):
     return "".join(c for c in value if c.isprintable())[:limit]
 
 
-def search(query, provider="auto", limit=5, *, primary_provider="giphy", fallback_enabled=True):
+def search(query, provider="auto", limit=None, *, primary_provider="giphy", fallback_enabled=True,
+           default_limit=10, max_results=50, gifs_so_anonymous=False):
     if provider not in ("auto", *KEYS):
-        raise GifError("Select auto, klipy or giphy.")
+        raise GifError("Select auto, giphy, klipy or gifs_so.")
     if not isinstance(query, str) or not query.strip() or len(query) > 200:
         raise GifError("Query must contain 1–200 characters.")
     if any(not c.isprintable() for c in query):
         raise GifError("Query contains control characters.")
-    if type(limit) is not int or not 1 <= limit <= 10:
-        raise GifError("Limit must be an integer between 1 and 10.")
+    if (type(max_results) is not int or not 1 <= max_results <= 50 or
+            type(default_limit) is not int or not 1 <= default_limit <= max_results or
+            type(gifs_so_anonymous) is not bool):
+        raise GifError("Invalid GIF search settings.")
+    if limit is None:
+        limit = default_limit
+    if type(limit) is not int or not 1 <= limit <= max_results:
+        raise GifError(f"Limit must be an integer between 1 and {max_results}.")
     if provider == "auto" and (primary_provider not in KEYS or type(fallback_enabled) is not bool):
         raise GifError("Invalid GIF provider settings.")
-    binary = shutil.which("gifgrep")
-    if not binary:
-        raise GifError("gifgrep is not installed or is not on PATH.")
+    def dispatch(candidate):
+        if candidate == "gifs_so":
+            return _search_gifs_so(query, limit, anonymous=gifs_so_anonymous)
+        binary = shutil.which("gifgrep")
+        if not binary:
+            raise GifError("gifgrep is not installed or is not on PATH.")
+        return _search_provider(binary, query, candidate, limit)
     if provider != "auto":
-        return _search_provider(binary, query, provider, limit)
+        return dispatch(provider)
     order = [primary_provider]
     if fallback_enabled:
-        order.extend(p for p in KEYS if p != primary_provider)
-    configured = [p for p in order if os.environ.get(KEYS[p], "").strip()]
+        order.extend(p for p in DEFAULT_ORDER if p != primary_provider)
+    configured = [p for p in order if os.environ.get(KEYS[p], "").strip()
+                  or (p == "gifs_so" and gifs_so_anonymous)]
     if not configured:
         raise GifError("Configure an approved GIF provider API key in Hermes.")
     had_unavailable = False
     for candidate in configured:
         try:
-            rows = _search_provider(binary, query, candidate, limit)
+            rows = dispatch(candidate)
         except ProviderUnavailable:
             if len(configured) == 1:
                 raise
@@ -117,7 +138,7 @@ def _search_provider(binary, query, provider, limit):
         if retryable:
             raise ProviderUnavailable("GIF provider is temporarily unavailable or rate limited.")
         raise GifError("GIF search failed. Check provider credentials, quota and connectivity.")
-    if len(result.stdout) > 256_000:
+    if len(result.stdout) > MAX_RESPONSE:
         raise GifError("GIF search response exceeded the size limit.")
     try:
         rows = json.loads(result.stdout)
@@ -125,28 +146,87 @@ def _search_provider(binary, query, provider, limit):
         raise GifError("gifgrep returned invalid JSON.") from None
     if not isinstance(rows, list):
         raise GifError("gifgrep returned an unexpected result format.")
+    return _normalize(rows, provider, limit, key)
+
+
+def _normalize(rows, provider, limit, key):
     output = []
     seen = set()
     for row in rows[:limit]:
         if not isinstance(row, dict):
             continue
         url = row.get("url")
-        if not media_url(url, provider) or url in seen or key in url:
+        if not media_url(url, provider) or url in seen or (key and key in url):
             continue
         seen.add(url)
         def safe_text(value, size):
-            return clean_text(value, size).replace(key, "[redacted]")
+            text = clean_text(value, size)
+            return text.replace(key, "[redacted]") if key else text
         item = {"provider": provider, "url": url, "title": safe_text(row.get("title"), 160)}
         preview = row.get("preview_url")
-        if media_url(preview, provider) and key not in preview:
+        if media_url(preview, provider) and (not key or key not in preview):
             item["preview_url"] = preview
         for field in ("width", "height"):
             value = row.get(field)
             if type(value) is int and 0 < value <= 10000:
                 item[field] = value
+        if provider == "gifs_so":
+            source = row.get("source_url")
+            if isinstance(source, str) and (not key or key not in source) and re.fullmatch(r"https://gifs\.so/g/[A-Za-z0-9_-]{1,200}", source):
+                item["source_url"] = source
         output.append(item)
     return output
 
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _search_gifs_so(query, limit, *, anonymous=False):
+    key = os.environ.get(KEYS["gifs_so"], "").strip()
+    if not key and not anonymous:
+        raise GifError("Configure GIFS_API_KEY or explicitly enable GIFs.so anonymous access.")
+    headers = {"Accept": "application/json", "User-Agent": "hermes-gifgrep/1"}
+    if key:
+        headers["x-api-key"] = key
+    request = Request(GIFS_ENDPOINT + "?" + urlencode({"query": query.strip(), "limit": limit}),
+                      headers=headers)
+    # Fixed HTTPS endpoint, no credential forwarding on redirects, no ambient proxy configuration.
+    opener = build_opener(ProxyHandler({}), _NoRedirect())
+    try:
+        with opener.open(request, timeout=15) as response:
+            raw = response.read(MAX_RESPONSE + 1)
+    except HTTPError as exc:
+        if exc.code == 429 or 500 <= exc.code <= 599:
+            raise ProviderUnavailable("GIFs.so is temporarily unavailable or rate limited.") from None
+        raise GifError(f"GIFs.so returned HTTP {exc.code}; check access and credentials.") from None
+    except (TimeoutError, ConnectionError, socket.gaierror):
+        raise ProviderUnavailable("GIFs.so network request failed.") from None
+    except URLError as exc:
+        if isinstance(exc.reason, ssl.SSLError):
+            raise GifError("GIFs.so TLS verification failed.") from None
+        if isinstance(exc.reason, (TimeoutError, ConnectionError, socket.gaierror)):
+            raise ProviderUnavailable("GIFs.so network request failed.") from None
+        raise GifError("GIFs.so connection failed.") from None
+    except (OSError, ValueError):
+        raise GifError("GIFs.so request failed.") from None
+    if len(raw) > MAX_RESPONSE:
+        raise GifError("GIFs.so response exceeded the size limit.")
+    try:
+        data = json.loads(raw)
+    except (ValueError, UnicodeError):
+        raise GifError("GIFs.so returned invalid JSON.") from None
+    if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+        raise GifError("GIFs.so returned an unexpected result format.")
+    # Sponsor cards are not GIF search results. This integration is a single-reaction
+    # bot, not a browsing picker; do not insert promotional entries into organic results.
+    rows = [{"url": row.get("gifUrl"), "title": row.get("title"),
+             "width": row.get("width"), "height": row.get("height"),
+             "source_url": row.get("sourceUrl")}
+            for row in data["items"][:limit] if isinstance(row, dict)]
+    return _normalize(rows, "gifs_so", limit, key)
 
 def prepare(url, provider="klipy"):
     if not media_url(url, provider):

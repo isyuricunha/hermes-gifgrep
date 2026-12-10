@@ -28,12 +28,12 @@ class PluginTest(unittest.TestCase):
         self.assertEqual(search["schema"]["parameters"]["properties"]["provider"]["default"], "auto")
         with patch.object(plugin, "search", return_value=[]) as mocked:
             self.assertTrue(json.loads(search["handler"]({"query": "cat"}))["success"])
-            mocked.assert_called_once_with(query="cat", primary_provider="giphy", fallback_enabled=True)
+            mocked.assert_called_once_with(query="cat", primary_provider="giphy", fallback_enabled=True, default_limit=10, max_results=50, gifs_so_anonymous=False)
             mocked.reset_mock()
-            settings.update(primary_provider="klipy", fallback_enabled=False)
+            settings.update(primary_provider="klipy", fallback_enabled=False, default_limit=10, max_results=50, gifs_so_anonymous=False)
             self.assertTrue(json.loads(search["handler"]({"query": "cat", "provider": "giphy"}))["success"])
             mocked.assert_called_once_with(query="cat", provider="giphy", primary_provider="klipy",
-                                           fallback_enabled=False)
+                                           fallback_enabled=False, default_limit=10, max_results=50, gifs_so_anonymous=False)
 
     def test_safe_errors(self):
         with patch.object(plugin, "search", side_effect=plugin.GifError("safe error")):
