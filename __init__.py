@@ -7,6 +7,7 @@ import shutil
 from .client import GifError, search, prepare
 from .preview import inspect as inspect_gif, inspect_batch, DEFAULT_DOWNLOAD_MIB
 from .ranking import annotate
+from .gifukai import reaction, ACTIONS, PAIRINGS
 
 PROVIDER = {"type": "string", "enum": ["klipy", "giphy", "gifs_so"], "default": "klipy"}
 SEARCH_PROVIDER = {"type": "string", "enum": ["auto", "cross", "klipy", "giphy", "gifs_so"],
@@ -123,5 +124,25 @@ def register(ctx):
                        "frames": {"type": "integer", "minimum": 2, "maximum": 12, "default": 4}},
                       ["urls"]),
         handler=preview_handler("batch"), check_fn=preview_available, emoji="🎞️")
+    def gifukai_available():
+        return ctx.get_config("gifukai_enabled", True) is True
+
+    def reaction_handler(args, **kwargs):
+        if not gifukai_available():
+            return json.dumps({"success": False, "error": "Gifukai is disabled."})
+        try:
+            return json.dumps({"success": True, **reaction(**args)}, ensure_ascii=False)
+        except (GifError, TypeError) as exc:
+            return json.dumps({"success": False, "error": str(exc) if isinstance(exc, GifError)
+                               else "Invalid Gifukai reaction arguments."})
+
+    ctx.register_tool(
+        name="gif_react", toolset="gifgrep",
+        schema=schema("gif_react", "Get one random anime reaction GIF from free, keyless Gifukai by action. Returns ready-to-send Markdown with the original anime credit. Use for spontaneous anime reactions; not a free-text search. Does not send media.",
+                      {"action": {"type": "string", "enum": list(ACTIONS)},
+                       "pairing": {"type": "string", "enum": list(PAIRINGS),
+                                   "description": "Optional character filter: f/m solo; ff/fm/mf/mm actor then recipient. Omit if unspecified."}},
+                      ["action"]),
+        handler=reaction_handler, check_fn=gifukai_available, emoji="🎞️")
     ctx.register_skill("gifgrep", Path(__file__).parent / "skills/gifgrep/SKILL.md",
                        description="Search and send reaction GIFs using native gifgrep tools.")

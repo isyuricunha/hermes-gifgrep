@@ -84,9 +84,9 @@ def _gif_info(data, max_bytes=MAX_GIF_BYTES):
 
 
 def _provider_for(url):
-    for provider in KEYS:
+    for provider in (*KEYS, "gifukai"):
         if media_url(url, provider):
-            key = os.environ.get(KEYS[provider], "").strip()
+            key = os.environ.get(KEYS.get(provider, ""), "").strip()
             if key and key in url:
                 raise GifError("Unexpected credential in media URL.")
             return provider

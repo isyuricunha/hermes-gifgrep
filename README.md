@@ -1,6 +1,6 @@
 # Hermes GIFgrep
 
-A native [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin and skill for searching and sharing animated reaction GIFs in chat. It connects GIPHY, KLIPY and GIFs.so through five native tools, with configurable automatic fallback, optional federated search and visual GIF inspection. No extra server, MCP service, container, Python dependency or changes to Hermes core.
+A native [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin and skill for searching and sharing animated reaction GIFs in chat. It connects GIPHY, KLIPY, GIFs.so and Gifukai through six native tools, with configurable automatic fallback, optional federated search and visual GIF inspection. No extra server, MCP service, container, Python dependency or changes to Hermes core.
 
 [![CI](https://github.com/isyuricunha/hermes-gifgrep/actions/workflows/ci.yml/badge.svg)](https://github.com/isyuricunha/hermes-gifgrep/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/isyuricunha/hermes-gifgrep)](https://github.com/isyuricunha/hermes-gifgrep/releases)
@@ -37,7 +37,7 @@ This project was inspired by the [gifgrep skill in OpenClaw](https://github.com/
 ## Requirements
 
 - Hermes Agent 1.0.0 or a compatible later release.
-- gifgrep 0.4.6 or later on the Hermes process PATH for GIPHY and KLIPY. GIFs.so search does not require the CLI, but visual inspection does.
+- gifgrep 0.4.6 or later on the Hermes process PATH for GIPHY and KLIPY. GIFs.so search and Gifukai reactions do not require the CLI, but visual inspection does.
 - Credentials where required, and applicable provider permission. GIPHY requires client-side requests unless otherwise agreed; KLIPY requires prior approval for server-side integrations. Review the [GIPHY API documentation](https://developers.giphy.com/docs/api/), [GIPHY API terms](https://support.giphy.com/hc/en-us/articles/360028134111-GIPHY-API-Terms-of-Service), and [KLIPY integration requirements](https://docs.klipy.com/) before enabling those providers.
 
 ## Installation
@@ -61,6 +61,26 @@ Configure the keys locally in the Hermes environment (`~/.hermes/.env` for the d
 Never paste keys into agent messages. Ensure the gateway has the CLI on its PATH if needed. Disable the obsolete Tenor skill through Hermes' skill configuration if it competes with this plugin.
 
 To update, run `hermes plugins update gifgrep` and start a new agent session if Hermes reports deferred tool registration.
+
+## Keyless anime reactions: Gifukai
+
+[Gifukai](https://gifukai.com/) provides a free category-based anime reaction API for chat bots, without registration, API keys or prepaid credits. The public API has no published rate limit, but the service can apply abuse controls and its terms may change. See the [API documentation](https://gifukai.com/docs) and [terms](https://gifukai.com/legal/terms).
+
+Use the native `gif_react` tool for a spontaneous anime reaction, for example:
+
+```json
+{"action":"laugh","pairing":"f"}
+```
+
+It requests one random GIF from the selected action and returns a validated media URL and ready-to-send Markdown preserving the original anime title. Pairing is optional: `f` and `m` select solo characters; `ff`, `fm`, `mf` and `mm` select actor/recipient pairings. A simple laugh, hug, blush, smile or celebration can be sent without a separate preparation call. A selected GIF may be inspected with the existing vision tools when necessary. The API is not a full-text search engine, so Gifukai does not participate in automatic search fallback or cross-search; those modes retain their existing three search providers. No scraping, bulk downloads, library archiving or training datasets are supported.
+
+Enabled by default. Disable if desired:
+
+```bash
+hermes config set plugins.entries.gifgrep.settings.gifukai_enabled false
+```
+
+Gifukai is operated by [lucialv](https://github.com/lucialv); this integration is independently implemented against the public API, not copied from the service's [source repository](https://github.com/lucialv/gifukai-api). Media rights remain with the original owners.
 
 ## Search modes
 
@@ -135,6 +155,7 @@ Both values must be integers from 1 to 50, with the default no greater than the 
 | `gif_still` | Extract one frame at a timestamp and inspect it through Hermes vision. |
 | `gif_sheet` | Inspect a contact sheet of chronologically sampled GIF frames using Hermes vision. |
 | `gif_inspect_batch` | Compare up to four candidates in one labeled image and one native vision dispatch. |
+| `gif_react` | Retrieve one keyless anime reaction from Gifukai, with source credit and ready-to-send Markdown. |
 
 Sequential and explicit search return `results`. Cross-search returns `mode: cross` and `groups`; each group has `provider`, `status`, `results` and, when relevant, a sanitized `error`. Statuses are `ok`, `empty`, `unavailable`, `error` and `not_configured`.
 

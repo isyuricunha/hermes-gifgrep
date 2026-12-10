@@ -1,6 +1,6 @@
 name: gifgrep
 version: 1.5.1
-description: Search, inspect and share reaction GIFs via GIPHY, KLIPY and GIFs.so.
+description: Search, inspect and share reaction GIFs via GIPHY, KLIPY, GIFs.so and Gifukai.
 author: Ella Mizuki
 provides_tools:
   - gif_search
@@ -8,6 +8,7 @@ provides_tools:
   - gif_still
   - gif_sheet
   - gif_inspect_batch
+  - gif_react
 optional_env:
   - name: KLIPY_API_KEY
     description: KLIPY API key (approved integration)
@@ -62,3 +63,7 @@ config_schema:
     type: bool
     default: false
     description: Include optional Powered by KLIPY text in each shared GIF message.
+  gifukai_enabled:
+    type: bool
+    default: true
+    description: Enable keyless anime reaction lookup through Gifukai.

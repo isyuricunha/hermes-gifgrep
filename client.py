@@ -32,6 +32,8 @@ def media_url(value, provider):
         return False
     if any(ord(c) <= 32 or ord(c) >= 127 or c in '<>()\\' for c in value):
         return False
+    if provider == "gifukai":
+        return bool(re.fullmatch(r"https://cdn\.gifukai\.com/[a-z]+/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.gif", value))
     if provider == "gifs_so":
         return bool(re.fullmatch(r"https://media\.gifs\.so/assets/[a-f0-9]{64}\.gif", value))
     try:
@@ -273,8 +275,8 @@ def _search_gifs_so(query, limit, *, anonymous=False):
     return _normalize(rows, "gifs_so", limit, key)
 
 def prepare(url, provider="klipy", *, klipy_message_attribution=False):
-    if not media_url(url, provider):
-        raise GifError("Expected an HTTPS GIF URL from the selected provider's media CDN.")
+    if provider not in KEYS or not media_url(url, provider):
+        raise GifError("Expected an HTTPS GIF URL from the selected search provider's media CDN.")
     key = os.environ.get(KEYS[provider], "").strip()
     if key and key in url:
         raise GifError("Unexpected credential in media URL.")
