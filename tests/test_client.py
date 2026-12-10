@@ -44,7 +44,7 @@ class ClientTest(unittest.TestCase):
     @patch.dict(os.environ, {}, clear=True)
     def test_missing_key(self, which):
         with self.assertRaisesRegex(client.GifError, "KLIPY_API_KEY"):
-            client.search("cat")
+            client.search("cat", "klipy")
 
     @patch("client.shutil.which", return_value="/usr/bin/gifgrep")
     @patch.dict(os.environ, {"KLIPY_API_KEY": "test-key"}, clear=True)
@@ -52,7 +52,7 @@ class ClientTest(unittest.TestCase):
     def test_failure_redacts_stderr(self, run, which):
         run.return_value = subprocess.CompletedProcess([], 1, b"", b"test-key")
         with self.assertRaises(client.GifError) as ctx:
-            client.search("cat")
+            client.search("cat", "klipy")
         self.assertNotIn("test-key", str(ctx.exception))
 
     def test_input_validation(self):

@@ -14,3 +14,12 @@ optional_env:
     description: GIPHY API key (approved integration)
     url: https://developers.giphy.com/dashboard/
     secret: true
+config_schema:
+  primary_provider:
+    type: str
+    default: giphy
+    description: Primary approved provider for automatic searches (giphy or klipy).
+  fallback_enabled:
+    type: bool
+    default: true
+    description: Allow automatic searches to try the other configured approved provider.
