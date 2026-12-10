@@ -1,5 +1,5 @@
 name: gifgrep
-version: 0.1.0
+version: 1.0.0
 description: Search and prepare animated reaction GIFs via the gifgrep CLI.
 author: Ella Mizuki
 provides_tools:
