@@ -17,6 +17,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      - name: Install Hermes image library for batch tests
+        run: python -m pip install "Pillow==13.0.0"
       - name: Install checksum-verified gifgrep for real extraction tests
         if: matrix.python == '3.14'
         shell: bash

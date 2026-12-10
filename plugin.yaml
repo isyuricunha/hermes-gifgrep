@@ -7,6 +7,7 @@ provides_tools:
   - gif_prepare
   - gif_still
   - gif_sheet
+  - gif_inspect_batch
 optional_env:
   - name: KLIPY_API_KEY
     description: KLIPY API key (approved integration)
@@ -53,3 +54,7 @@ config_schema:
     type: list
     default: []
     description: Explicit ordered list of two or three approved cross-search providers.
+  preview_download_mib:
+    type: int
+    default: 15
+    description: Maximum GIF input in MiB (1 to 20, limited by gifgrep).

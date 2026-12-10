@@ -21,7 +21,7 @@ class PluginTest(unittest.TestCase):
         ctx.get_config.side_effect = lambda key, default: settings.get(key, default)
         plugin.register(ctx)
         tools = {call.kwargs["name"]: call.kwargs for call in ctx.register_tool.call_args_list}
-        self.assertEqual(set(tools), {"gif_search", "gif_prepare", "gif_still", "gif_sheet"})
+        self.assertEqual(set(tools), {"gif_search", "gif_prepare", "gif_still", "gif_sheet", "gif_inspect_batch"})
         ctx.register_skill.assert_called_once()
         self.assertTrue(ctx.register_skill.call_args.args[1].is_file())
         search = tools["gif_search"]

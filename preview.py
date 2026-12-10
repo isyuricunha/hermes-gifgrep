@@ -1,5 +1,9 @@
 """Bounded, ephemeral GIF extraction using gifgrep and Hermes' native vision tool."""
 import base64
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
+from io import BytesIO
+import json
 import math
 import os
 from pathlib import Path
@@ -12,19 +16,29 @@ import time
 
 from .client import GifError, KEYS, media_url
 
-MAX_GIF_BYTES = 8 * 1024 * 1024
+DEFAULT_DOWNLOAD_MIB = 15
+MAX_DOWNLOAD_MIB = 20  # gifgrep v0.4.6 encoded input cap
+MAX_GIF_BYTES = DEFAULT_DOWNLOAD_MIB * 1024 * 1024
+MAX_BATCH = 4
 MAX_PNG_BYTES = 8 * 1024 * 1024
 MAX_DECODE_PIXELS = 32_000_000
 MAX_SHEET_PIXELS = 8_000_000
 MAX_EDGE = 1024
 MAX_FRAMES = 512
 _PREVIEWS = threading.BoundedSemaphore(2)
+_BATCHES = threading.BoundedSemaphore(1)
 
 
-def _gif_info(data):
+def download_limit(mib):
+    if type(mib) is not int or not 1 <= mib <= MAX_DOWNLOAD_MIB:
+        raise GifError("Preview download limit must be an integer between 1 and 20 MiB.")
+    return mib * 1024 * 1024
+
+
+def _gif_info(data, max_bytes=MAX_GIF_BYTES):
     """Scan GIF blocks before Go decodes/composites every source frame."""
-    if not isinstance(data, bytes) or len(data) > MAX_GIF_BYTES or len(data) < 14 or data[:6] not in (b"GIF87a", b"GIF89a"):
-        raise GifError("Expected a GIF no larger than 8 MiB.")
+    if not isinstance(data, bytes) or len(data) > max_bytes or len(data) < 14 or data[:6] not in (b"GIF87a", b"GIF89a"):
+        raise GifError(f"Expected a GIF no larger than {max_bytes // (1024 * 1024)} MiB.")
     width, height, flags = struct.unpack_from("<HHB", data, 6)
     if not 1 <= width <= MAX_EDGE or not 1 <= height <= MAX_EDGE:
         raise GifError("GIF dimensions exceed the preview limit (1024 pixels per edge).")
@@ -79,7 +93,7 @@ def _provider_for(url):
     raise GifError("Use an HTTPS GIF URL from a supported provider's media CDN.")
 
 
-def _download(url):
+def _download(url, max_bytes=MAX_GIF_BYTES):
     # Reuse Hermes' connect-time SSRF protection and website policy; never follow
     # redirects or pass provider credentials, ambient proxies, or cookies.
     from tools.url_safety import create_ssrf_safe_client
@@ -95,15 +109,15 @@ def _download(url):
                 if response.status_code != 200:
                     raise GifError(f"GIF media returned HTTP {response.status_code}.")
                 size = response.headers.get("content-length")
-                if size and int(size) > MAX_GIF_BYTES:
-                    raise GifError("GIF exceeds the 8 MiB download limit.")
+                if size and int(size) > max_bytes:
+                    raise GifError(f"GIF exceeds the {max_bytes // (1024 * 1024)} MiB download limit.")
                 data = bytearray()
                 for chunk in response.iter_raw(chunk_size=65536):
                     if time.monotonic() > deadline:
                         raise GifError("GIF download timed out.")
                     data.extend(chunk)
-                    if len(data) > MAX_GIF_BYTES:
-                        raise GifError("GIF exceeds the 8 MiB download limit.")
+                    if len(data) > max_bytes:
+                        raise GifError(f"GIF exceeds the {max_bytes // (1024 * 1024)} MiB download limit.")
                 return bytes(data)
     except GifError:
         raise
@@ -137,10 +151,10 @@ def _validate_options(mode, at, frames, cols):
         raise GifError("Sheet requires 2–12 frames and 1–4 columns.")
 
 
-def extract_png(data, mode, *, at=0.0, frames=9, cols=3):
+def extract_png(data, mode, *, at=0.0, frames=9, cols=3, max_bytes=MAX_GIF_BYTES):
     """Extract a PNG from validated bytes without letting the CLI fetch a URL."""
     _validate_options(mode, at, frames, cols)
-    width, height, count = _gif_info(data)
+    width, height, count = _gif_info(data, max_bytes)
     if mode == "sheet":
         rows = math.ceil(min(frames, count) / cols)
         if (width * cols + 2 * (cols - 1)) * (height * rows + 2 * (rows - 1)) > MAX_SHEET_PIXELS:
@@ -167,12 +181,13 @@ def extract_png(data, mode, *, at=0.0, frames=9, cols=3):
         return png
 
 
-def inspect(ctx, mode, *, url=None, path=None, question=None, at=0.0, frames=9, cols=3, task_id=None, parent_agent=None):
+def inspect(ctx, mode, *, url=None, path=None, question=None, at=0.0, frames=9, cols=3, task_id=None, parent_agent=None, max_download_mib=DEFAULT_DOWNLOAD_MIB):
     from tools.vision_tools import check_vision_requirements
     if (url is None) == (path is None):
         raise GifError("Supply exactly one provider URL or local GIF path.")
     if question is not None and (not isinstance(question, str) or len(question) > 500 or not question.strip()):
         raise GifError("Question must contain 1–500 characters.")
+    max_bytes = download_limit(max_download_mib)
     _validate_options(mode, at, frames, cols)
     if not shutil.which("gifgrep"):
         raise GifError("Install gifgrep to use frame extraction.")
@@ -181,8 +196,8 @@ def inspect(ctx, mode, *, url=None, path=None, question=None, at=0.0, frames=9, 
     if not _PREVIEWS.acquire(blocking=False):
         raise GifError("GIF preview capacity reached; try again later.")
     try:
-        data = _download(url) if url is not None else _local(path, task_id)
-        png = extract_png(data, mode, at=at, frames=frames, cols=cols)
+        data = _download(url, max_bytes) if url is not None else _local(path, task_id)
+        png = extract_png(data, mode, at=at, frames=frames, cols=cols, max_bytes=max_bytes)
         prompt = ("Describe the selected GIF frame." if mode == "still" else
                   "Describe the GIF reaction and visible movement. Frames are sampled chronologically, left to right and top to bottom.")
         if question:
@@ -197,3 +212,99 @@ def inspect(ctx, mode, *, url=None, path=None, question=None, at=0.0, frames=9, 
                                   "question": prompt}, **context)
     finally:
         _PREVIEWS.release()
+
+
+def _comparison_png(panels):
+    """Compose labeled, bounded panels using Pillow already bundled with Hermes."""
+    from PIL import Image, ImageDraw, ImageFont
+    # Two 720px-wide cells stay below Hermes' 1568px native vision edge budget.
+    cell_w, cell_h, label_h = 720, 720, 32
+    columns = min(2, len(panels))
+    rows = math.ceil(len(panels) / columns)
+    with Image.new("RGB", (cell_w * columns, cell_h * rows), "white") as canvas:
+        draw = ImageDraw.Draw(canvas)
+        for pos, (index, png) in enumerate(panels):
+            x, y = pos % columns * cell_w, pos // columns * cell_h
+            draw.text((x + 12, y + 2), f"Candidate {index}", fill="black", font=ImageFont.load_default(size=24))
+            with Image.open(BytesIO(png)) as source:
+                source.thumbnail((cell_w - 16, cell_h - label_h - 8), Image.Resampling.LANCZOS)
+                with source.convert("RGBA") as rgba:
+                    canvas.paste(rgba, (x + (cell_w - rgba.width) // 2,
+                                        y + label_h + (cell_h - label_h - rgba.height) // 2), rgba)
+        out = BytesIO()
+        canvas.save(out, format="PNG")
+        if out.tell() > MAX_PNG_BYTES:
+            raise GifError("Comparison image exceeds the preview output limit.")
+        return out.getvalue()
+
+
+def inspect_batch(ctx, *, urls, question=None, frames=4, task_id=None, parent_agent=None,
+                  max_download_mib=DEFAULT_DOWNLOAD_MIB, cross_enabled=False, cross_providers=()):
+    """Prepare at most four candidates in parallel; dispatch vision exactly once."""
+    from tools.vision_tools import check_vision_requirements
+    max_bytes = download_limit(max_download_mib)
+    if not isinstance(urls, list) or not 1 <= len(urls) <= MAX_BATCH:
+        raise GifError("Batch requires 1–4 candidate GIF URLs.")
+    providers = [_provider_for(url) for url in urls]
+    if len(set(urls)) != len(urls):
+        raise GifError("Batch candidates must be distinct.")
+    if len(set(providers)) > 1 and (cross_enabled is not True or
+            not isinstance(cross_providers, (list, tuple)) or
+            any(p not in cross_providers for p in providers)):
+        raise GifError("Multi-provider inspection requires the existing cross-search opt-in for all participants.")
+    if question is not None and (not isinstance(question, str) or not question.strip() or len(question) > 500):
+        raise GifError("Question must contain 1–500 characters.")
+    _validate_options("sheet", 0, frames, 2)
+    if not shutil.which("gifgrep") or not check_vision_requirements():
+        raise GifError("gifgrep and configured Hermes vision are required.")
+    if not _BATCHES.acquire(blocking=False):
+        raise GifError("GIF batch capacity reached; try again later.")
+    try:
+        def worker(index, url):
+            status = {"candidate": index, "provider": providers[index - 1]}
+            if not _PREVIEWS.acquire(blocking=False):
+                return {**status, "status": "error", "error": "Preview capacity reached."}, None
+            try:
+                png = extract_png(_download(url, max_bytes), "sheet", frames=frames, cols=2,
+                                  max_bytes=max_bytes)
+                return {**status, "status": "ok"}, png
+            except GifError as exc:
+                return {**status, "status": "error", "error": str(exc)}, None
+            finally:
+                _PREVIEWS.release()
+
+        with ThreadPoolExecutor(max_workers=2, thread_name_prefix="gifgrep-preview") as pool:
+            futures = [pool.submit(copy_context().run, worker, i, url)
+                       for i, url in enumerate(urls, 1)]
+            outcomes = [future.result() for future in futures]
+        statuses = [status for status, _ in outcomes]
+        panels = [(status["candidate"], png) for status, png in outcomes if png is not None]
+        if not panels:
+            return json.dumps({"success": False, "candidates": statuses, "error": "No candidates could be inspected."})
+        png = _comparison_png(panels)
+        prompt = ("Compare the labeled GIF candidates. Each panel is a chronological contact sheet. "
+                  "Describe each visible candidate by its number and identify the best match for the question. "
+                  "Do not infer unseen frames; candidates without a panel could not be inspected.")
+        if question:
+            prompt += " Question: " + question
+        context = {"task_id": task_id}
+        if parent_agent is not None:
+            context["parent_agent"] = parent_agent
+        result = ctx.dispatch_tool("vision_analyze",
+            {"image_url": "data:image/png;base64," + base64.b64encode(png).decode("ascii"),
+             "question": prompt}, **context)
+        # Keep native image results intact. Attach the preparation statuses to the text
+        # part; native and auxiliary vision share the same candidate numbering.
+        summary = "GIF candidate preparation: " + json.dumps(statuses, ensure_ascii=False)
+        if isinstance(result, dict) and result.get("_multimodal") is True:
+            return {**result, "content": [{"type": "text", "text": summary}, *result["content"]],
+                    "text_summary": summary + " " + result.get("text_summary", "")}
+        try:
+            parsed = json.loads(result)
+        except (TypeError, ValueError):
+            return json.dumps({"success": False, "candidates": statuses, "error": "Unexpected vision response."})
+        if not isinstance(parsed, dict):
+            return json.dumps({"success": False, "candidates": statuses, "error": "Unexpected vision response."})
+        return json.dumps({**parsed, "candidates": statuses}, ensure_ascii=False)
+    finally:
+        _BATCHES.release()

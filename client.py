@@ -192,9 +192,20 @@ def _normalize(rows, provider, limit, key):
             continue
         seen.add(url)
         def safe_text(value, size):
-            text = clean_text(value, size)
-            return text.replace(key, "[redacted]") if key else text
+            if not isinstance(value, str):
+                return ""
+            if key:
+                value = value.replace(key, "[redacted]")
+            return clean_text(value, size)
         item = {"provider": provider, "url": url, "title": safe_text(row.get("title"), 160)}
+        description = safe_text(row.get("description"), 320)
+        if description:
+            item["description"] = description
+        tags = row.get("tags")
+        if isinstance(tags, list):
+            clean_tags = list(dict.fromkeys(safe_text(tag, 64) for tag in tags[:12]))
+            if any(clean_tags):
+                item["tags"] = [tag for tag in clean_tags if tag]
         preview = row.get("preview_url")
         if media_url(preview, provider) and (not key or key not in preview):
             item["preview_url"] = preview
@@ -256,7 +267,8 @@ def _search_gifs_so(query, limit, *, anonymous=False):
     # bot, not a browsing picker; do not insert promotional entries into organic results.
     rows = [{"url": row.get("gifUrl"), "title": row.get("title"),
              "width": row.get("width"), "height": row.get("height"),
-             "source_url": row.get("sourceUrl")}
+             "source_url": row.get("sourceUrl"), "description": row.get("description"),
+             "tags": row.get("tags")}
             for row in data["items"][:limit] if isinstance(row, dict)]
     return _normalize(rows, "gifs_so", limit, key)
 

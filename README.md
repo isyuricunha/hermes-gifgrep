@@ -1,6 +1,6 @@
 # Hermes GIFgrep
 
-A native [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin and skill for searching and sharing animated reaction GIFs in chat. It connects GIPHY, KLIPY and GIFs.so through four native tools, with configurable automatic fallback, optional federated search and visual GIF inspection. No extra server, MCP service, container, Python dependency or changes to Hermes core.
+A native [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin and skill for searching and sharing animated reaction GIFs in chat. It connects GIPHY, KLIPY and GIFs.so through five native tools, with configurable automatic fallback, optional federated search and visual GIF inspection. No extra server, MCP service, container, Python dependency or changes to Hermes core.
 
 [![CI](https://github.com/isyuricunha/hermes-gifgrep/actions/workflows/ci.yml/badge.svg)](https://github.com/isyuricunha/hermes-gifgrep/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/isyuricunha/hermes-gifgrep)](https://github.com/isyuricunha/hermes-gifgrep/releases)
@@ -13,7 +13,7 @@ A native [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin and
 - Sequential provider fallback, explicit provider selection and opt-in parallel cross-search.
 - Configurable result limits, provider priority and default search mode.
 - GIF URL validation, provider attribution and native chat delivery without rehosting.
-- Optional visual inspection using native gifgrep [still](https://gifgrep.com/still.html) and [sheet](https://gifgrep.com/sheet.html) commands with Hermes vision.
+- Optional batched visual comparison and metadata relevance hints, using native gifgrep [still](https://gifgrep.com/still.html) and [sheet](https://gifgrep.com/sheet.html) commands with Hermes vision.
 - Optional anonymous GIFs.so access, with no account or API key required where supported.
 
 ## Use cases
@@ -134,6 +134,7 @@ Both values must be integers from 1 to 50, with the default no greater than the 
 | `gif_prepare` | Validate the chosen GIF URL and its actual provider and return attributed Markdown for native delivery. |
 | `gif_still` | Extract one frame at a timestamp and inspect it through Hermes vision. |
 | `gif_sheet` | Inspect a contact sheet of chronologically sampled GIF frames using Hermes vision. |
+| `gif_inspect_batch` | Compare up to four candidates in one labeled image and one native vision dispatch. |
 
 Sequential and explicit search return `results`. Cross-search returns `mode: cross` and `groups`; each group has `provider`, `status`, `results` and, when relevant, a sanitized `error`. Statuses are `ok`, `empty`, `unavailable`, `error` and `not_configured`.
 
@@ -151,11 +152,31 @@ For `gif_still`, use `at` in seconds (0–300) instead of `frames` and `cols`. T
 
 The implementation delegates to Hermes' existing `vision_analyze` tool through its native plugin dispatch interface. It uses the configured main model's native vision or auxiliary vision model, rather than a separate inference client. Visual calls may consume model tokens or provider quota. The model can infer motion from sampled frames, but cannot see every moment or hear audio.
 
-Remote GIFs are limited to the supported provider CDNs and downloaded using Hermes' SSRF-protected HTTP client, with no redirects or provider credentials. Local paths use the Hermes media resolver and its filesystem restrictions. Processing is bounded to 8 MiB of GIF input, 1024 pixels per edge, 512 source frames, 32 million cumulative decoded canvas pixels, 8 million sheet pixels and 8 MiB of PNG output. At most two visual inspections per plugin process can run concurrently; extraction has a 20-second subprocess timeout. Oversized or unsupported GIFs can still be sent through the original search/prepare workflow without inspection.
+Remote GIFs are limited to the supported provider CDNs and downloaded using Hermes' SSRF-protected HTTP client, with no redirects or provider credentials. Local paths use the Hermes media resolver and its filesystem restrictions. Processing is bounded to 15 MiB of GIF input by default (configurable between 1 and 20 MiB), 1024 pixels per edge, 512 source frames, 32 million cumulative decoded canvas pixels, 8 million sheet pixels and 8 MiB of PNG output. At most two extractions per plugin process can run concurrently; extraction has a 20-second subprocess timeout. Oversized or unsupported GIFs can still be sent through the original search/prepare workflow without inspection.
 
 Temporary input is removed automatically on completion or error. The preview itself is not saved or rehosted by this plugin; normal Hermes model/history retention still applies. Review the applicable media processing, provider and model terms. A successful preview does not mean the GIF has been delivered to chat.
 
 Compatibility: visual inspection uses Hermes' documented tool dispatcher and SSRF client, plus currently internal helpers for media resolution, website policy and vision availability. Those internal helpers may change in future Hermes releases. Hermes 1.0.0 is the verified baseline; search and preparation do not depend on the preview helpers at import time.
+
+### Batch inspection and metadata relevance
+
+`gif_search` now returns an advisory `metadata_relevance` score from 0 to 100, calculated from normalized query terms matching titles (weight 3), tags (weight 2) or descriptions (weight 1), when available. The score is lexical, not a confidence score or a visual judgment. Provider ordering and separate cross-search groups are preserved; missing metadata is not invented. GIFs.so exposes tags and descriptions; gifgrep supplies titles and any available tags.
+
+Use `gif_inspect_batch` for two or more promising candidates instead of repeated vision calls:
+
+```json
+{"urls":["<first GIF URL>","<second GIF URL>"],"question":"Which GIF best shows a laughing cat?","frames":4}
+```
+
+Each batch accepts 1–4 distinct URLs and prepares up to two candidates concurrently. The default is four chronological samples per GIF (2–12 configurable). Candidate numbers match input order; failed candidates remain explicitly identified. Successful panels form one labeled image up to 1440×1440 pixels using Pillow already bundled with Hermes. The plugin dispatches vision once per successful batch; actual model latency and token use depend on Hermes and its configured provider. Multi-provider batches respect the existing cross-search opt-in and participant list. If all candidates fail, no vision call is made.
+
+The administrator may configure the input limit without changing code:
+
+```bash
+hermes config set plugins.entries.gifgrep.settings.preview_download_mib 15
+```
+
+The default is 15 MiB; values 1–20 are supported, matching gifgrep's encoded-input ceiling of 20 MiB. The existing dimension, frame and decoded-pixel budgets still apply. This setting controls visual inspection, not search or final GIF delivery.
 
 ## Development and validation
 
@@ -167,7 +188,7 @@ hermes plugins doctor --ci .
 
 The standard-library adapters use bounded responses, timeouts, CDN allowlists and sanitized errors. CI tests Python 3.11–3.14 on Linux, exercises real gifgrep extraction with a checksum-verified CLI on Python 3.14, and publishes releases via Semantic Release.
 
-Individual authenticated GIPHY/KLIPY and anonymous GIFs.so searches and Telegram delivery have been tested. Visual extraction has been tested with synthetic GIFs and real GIFs.so media on Linux ARM64, including Hermes local resolution and native multimodal image preparation. Actual visual inference through a chat model remains to be verified. Cross-search concurrency, independent failures and routing are tested offline; live federated requests require applicable provider approvals and have not been performed. Discord delivery, provider production approvals and broader GIFs.so source-link compatibility remain unverified.
+Individual authenticated GIPHY/KLIPY and anonymous GIFs.so searches and Telegram delivery have been tested. Visual extraction has been tested with synthetic GIFs and real GIFs.so media on Linux ARM64, including Hermes local resolution and native multimodal image preparation. Individual still/sheet and federated search were validated through real Telegram conversations. Batch preparation, concurrent extraction and native multimodal dispatch are tested; batch visual inference through a chat model remains to be verified. Cross-search concurrency, independent failures and routing are tested offline; live federated use remains subject to applicable provider approvals. Discord delivery, provider production approvals and broader GIFs.so source-link compatibility remain unverified.
 
 ## License
 

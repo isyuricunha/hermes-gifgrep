@@ -114,3 +114,13 @@ class PreviewTest(unittest.TestCase):
             for tool, mode in (("gif_still", "still"), ("gif_sheet", "sheet")):
                 self.assertEqual(tools[tool]["handler"]({"path": "/tmp/fixture.gif"}, task_id="test"), '{"analysis":"laughing"}')
                 self.assertEqual(inspect.call_args.args, (ctx, mode))
+
+    def test_15_mib_default_and_configured_boundary(self):
+        data = gif()
+        padded = data + b"\x00" * (15 * 1024 * 1024 - len(data))
+        self.assertEqual(preview._gif_info(padded), (1, 1, 2))
+        with self.assertRaises(GifError):
+            preview._gif_info(padded + b"\x00")
+        self.assertEqual(preview._gif_info(padded + b"\x00", preview.download_limit(20)), (1, 1, 2))
+        with self.assertRaises(GifError):
+            preview._gif_info(padded, preview.download_limit(8))
