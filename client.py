@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit, urlencode
 from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
 from urllib.error import HTTPError, URLError
@@ -53,10 +54,15 @@ def clean_text(value, limit):
     return "".join(c for c in value if c.isprintable())[:limit]
 
 
-def search(query, provider="auto", limit=None, *, primary_provider="giphy", fallback_enabled=True,
-           default_limit=10, max_results=50, gifs_so_anonymous=False):
-    if provider not in ("auto", *KEYS):
-        raise GifError("Select auto, giphy, klipy or gifs_so.")
+def search(query, provider=None, limit=None, *, primary_provider="giphy", fallback_enabled=True,
+           default_limit=10, max_results=50, gifs_so_anonymous=False,
+           default_mode="auto", cross_enabled=False, cross_providers=()):
+    if provider is None:
+        provider = default_mode
+        if provider not in ("auto", "cross"):
+            raise GifError("Invalid default GIF search mode.")
+    if provider not in ("auto", "cross", *KEYS):
+        raise GifError("Select auto, cross, giphy, klipy or gifs_so.")
     if not isinstance(query, str) or not query.strip() or len(query) > 200:
         raise GifError("Query must contain 1–200 characters.")
     if any(not c.isprintable() for c in query):
@@ -78,6 +84,14 @@ def search(query, provider="auto", limit=None, *, primary_provider="giphy", fall
         if not binary:
             raise GifError("gifgrep is not installed or is not on PATH.")
         return _search_provider(binary, query, candidate, limit)
+    if provider == "cross":
+        if cross_enabled is not True:
+            raise GifError("Cross-search is disabled. Enable it only after obtaining all applicable provider approvals.")
+        if (not isinstance(cross_providers, (list, tuple)) or not 2 <= len(cross_providers) <= len(KEYS)
+                or any(not isinstance(p, str) or p not in KEYS for p in cross_providers)
+                or len(set(cross_providers)) != len(cross_providers)):
+            raise GifError("Cross-search requires an explicit list of two or three distinct approved providers.")
+        return _cross_search(cross_providers, dispatch, gifs_so_anonymous)
     if provider != "auto":
         return dispatch(provider)
     order = [primary_provider]
@@ -101,6 +115,24 @@ def search(query, provider="auto", limit=None, *, primary_provider="giphy", fall
     if had_unavailable:
         raise ProviderUnavailable("No GIFs returned; at least one configured provider is temporarily unavailable.")
     return []
+
+
+def _cross_search(providers, dispatch, anonymous):
+    """One independent request per opted-in provider; never flatten or rerank."""
+    def run(provider):
+        if not os.environ.get(KEYS[provider], "").strip() and not (provider == "gifs_so" and anonymous):
+            return {"provider": provider, "status": "not_configured", "results": []}
+        try:
+            rows = dispatch(provider)
+        except ProviderUnavailable as exc:
+            return {"provider": provider, "status": "unavailable", "results": [], "error": str(exc)}
+        except GifError as exc:
+            return {"provider": provider, "status": "error", "results": [], "error": str(exc)}
+        return {"provider": provider, "status": "ok" if rows else "empty", "results": rows}
+    # Executor.map preserves the configured provider order regardless of completion order.
+    with ThreadPoolExecutor(max_workers=len(providers), thread_name_prefix="gifgrep-cross") as pool:
+        groups = list(pool.map(run, providers))
+    return {"mode": "cross", "groups": groups}
 
 
 def _search_provider(binary, query, provider, limit):

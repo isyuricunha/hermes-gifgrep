@@ -1,63 +1,118 @@
 # Hermes GIFgrep
 
-Native Hermes Agent plugin for finding and sharing animated reaction GIFs. Uses the upstream [gifgrep](https://github.com/steipete/gifgrep) CLI for KLIPY and GIPHY, plus the native GIFs.so REST API. No additional server, MCP, container, or Hermes core modifications.
+A native [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin and skill for searching and sharing animated reaction GIFs in chat. It connects GIPHY, KLIPY and GIFs.so through two native tools, with configurable automatic fallback and optional federated search. No extra server, MCP service, container, Python dependency or changes to Hermes core.
+
+[![CI](https://github.com/isyuricunha/hermes-gifgrep/actions/workflows/ci.yml/badge.svg)](https://github.com/isyuricunha/hermes-gifgrep/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/isyuricunha/hermes-gifgrep)](https://github.com/isyuricunha/hermes-gifgrep/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+## Features
+
+- Native Hermes plugin and bundled skill for natural GIF reactions.
+- GIPHY and KLIPY via [gifgrep](https://github.com/steipete/gifgrep); GIFs.so through its REST API.
+- Sequential provider fallback, explicit provider selection and opt-in parallel cross-search.
+- Configurable result limits, provider priority and default search mode.
+- GIF URL validation, provider attribution and native chat delivery without rehosting.
+- Optional anonymous GIFs.so access, with no account or API key required where supported.
+
+## Use cases
+
+Give a personal assistant a more expressive way to respond in casual conversations, celebrate a successful task, or find a specific reaction GIF on request. For example:
+
+| User request | Agent behavior |
+| --- | --- |
+| Send me a laughing anime GIF. | Search using the operator's default mode, select a relevant GIF and reply with the animation. |
+| Find a celebration GIF using KLIPY. | Search only KLIPY, without fallback. |
+| Search for a happy cat GIF across providers. | Use opt-in cross-search when authorized; inspect separate provider results and send one appropriate reaction. |
+
+Hermes handles delivery to the current conversation. Telegram animation delivery has been tested with all three providers; Discord delivery has not yet been verified.
+
+## Origin and credits
+
+This project was inspired by the [gifgrep skill in OpenClaw](https://github.com/openclaw/openclaw/blob/main/skills/gifgrep/SKILL.md) and Peter Steinberger's [gifgrep CLI](https://github.com/steipete/gifgrep) ([website](https://gifgrep.com/)). Rather than requiring agents to invoke a shell command themselves, Hermes GIFgrep adapts that workflow to the native plugin and skill interfaces of [Hermes Agent](https://github.com/NousResearch/hermes-agent), adding configurable routing, safe media preparation and a direct GIFs.so adapter. It is an independent community project, not an official extension of OpenClaw, Nous Research or the media providers.
 
 ## Requirements
 
 - Hermes Agent 1.0.0 or a compatible later release.
 - gifgrep 0.4.6 or later on the Hermes process PATH for GIPHY and KLIPY. GIFs.so does not require the CLI.
-- A provider API key and permission for your integration. KLIPY requires prior approval for server-side integrations; GIPHY requires client-side requests unless otherwise agreed. Obtain the applicable approval before enabling server-side searches. See [KLIPY integration requirements](https://docs.klipy.com/) and [GIPHY API documentation](https://developers.giphy.com/docs/api/).
+- Credentials where required, and applicable provider permission. GIPHY requires client-side requests unless otherwise agreed; KLIPY requires prior approval for server-side integrations. Review the [GIPHY API documentation](https://developers.giphy.com/docs/api/), [GIPHY API terms](https://support.giphy.com/hc/en-us/articles/360028134111-GIPHY-API-Terms-of-Service), and [KLIPY integration requirements](https://docs.klipy.com/) before enabling those providers.
 
-## Install
+## Installation
 
-Install gifgrep using its [official installation instructions](https://gifgrep.com/install.html). For Linux, download the matching architecture archive and verify the published SHA256SUMS before installing. Check `gifgrep --version`.
+For GIPHY and KLIPY, install gifgrep using its [official installation instructions](https://gifgrep.com/install.html). On Linux, use the matching architecture archive and verify the published SHA256SUMS. Check `gifgrep --version`.
 
 ```bash
 hermes plugins install isyuricunha/hermes-gifgrep
+hermes plugins show gifgrep
+hermes plugins config gifgrep
 ```
 
-Configure the selected provider key locally in Hermes' environment configuration (`KLIPY_API_KEY` or `GIPHY_API_KEY`). The manifest exposes these as optional secret settings. Never paste credentials into agent messages. Ensure the gateway has the binary on its PATH and reload Hermes as appropriate.
+Configure the keys locally in the Hermes environment (`~/.hermes/.env` for the default profile), only for providers you have permission to use:
 
-Use `hermes plugins show gifgrep` to check registration and `hermes plugins update gifgrep` for updates. Disable the obsolete Tenor skill through Hermes' skill configuration if it competes with this plugin.
+| Provider | Environment variable | Documentation / key |
+| --- | --- | --- |
+| GIPHY | `GIPHY_API_KEY` | [Developer dashboard](https://developers.giphy.com/dashboard/) |
+| KLIPY | `KLIPY_API_KEY` | [Partner dashboard](https://partner.klipy.com/) |
+| GIFs.so | `GIFS_API_KEY` (optional) | [API documentation](https://gifs.so/docs) |
 
-## Use
+Never paste keys into agent messages. Ensure the gateway has the CLI on its PATH if needed. Disable the obsolete Tenor skill through Hermes' skill configuration if it competes with this plugin.
 
-Ask your agent for a celebration GIF or a reaction. The bundled skill guides appropriate usage.
+To update, run `hermes plugins update gifgrep` and start a new agent session if Hermes reports deferred tool registration.
 
-| Tool | Purpose |
+## Search modes
+
+| Provider argument | Behavior |
 | --- | --- |
-| `gif_search` | Search 10 GIFs by default, up to a configurable maximum of 50, using automatic or explicit provider selection. |
-| `gif_prepare` | Validate a selected provider CDN URL and produce an attributed Markdown image for the final reply. |
+| Omitted | Use the configured default mode (`auto` by default). |
+| `auto` | Sequential priority and fallback, even if cross is the configured default. |
+| `cross` | Parallel searches of explicitly opted-in providers. Disabled by default. |
+| `giphy`, `klipy`, `gifs_so` | Search only the named provider. Never fall back. |
 
-The plugin does not download, proxy, rehost, cache, mix provider results, or send messages by itself. Hermes' gateway handles Markdown image delivery. On supported platforms animated GIF URLs may be sent as animations. Where embedding is unavailable, use the attributed link. Follow all provider branding, reporting and delivery requirements, including any requirements beyond the text attribution supplied by this plugin.
+### Automatic fallback
 
-Search queries are sent to the chosen provider. Use generic search terms, not private messages. KLIPY's upstream CLI uses its low content filter; GIPHY uses rating G. Results are not independently moderated.
+Automatic searches prefer GIPHY, then KLIPY, then GIFs.so. Only configured credentials or opted-in GIFs.so anonymous access are used. Results come from a single provider in their original order.
 
-## Provider selection
-
-Automatic searches prefer GIPHY, then KLIPY, then GIFs.so. Only configured keys for approved integrations are used, except for explicitly enabled GIFs.so anonymous mode. Results always come from a single provider, in its original order. The selected result includes its actual provider for attribution.
-
-Automatic fallback occurs on empty usable results, HTTP 429/5xx, or recognized transient network errors and timeouts. Explicit provider requests never fall back. Authentication, authorization, other HTTP client errors, malformed responses and unknown failures stop the search rather than silently switching providers.
-
-Configure priority and fallback through the native plugin settings:
+Fallback occurs on empty usable results, HTTP 429/5xx or recognized transient network errors and timeouts. Authentication, authorization, other HTTP client errors, malformed responses and unknown failures stop sequential search rather than silently switching providers.
 
 ```bash
-hermes plugins config gifgrep
 hermes config set plugins.entries.gifgrep.settings.primary_provider klipy
 hermes config set plugins.entries.gifgrep.settings.fallback_enabled false
 ```
 
-Valid primary providers are `giphy`, `klipy`, and `gifs_so`. Remaining providers keep their relative default priority. Default priority is GIPHY; fallback is enabled by default. Remove credentials for providers not authorized for your integration. Do not use fallback to circumvent content restrictions. Each search makes at most one attempt per configured provider, with a 20-second CLI subprocess timeout or a 15-second HTTP socket timeout for GIFs.so. A failed authenticated GIFs.so request never retries anonymously.
+Valid primary providers are `giphy`, `klipy` and `gifs_so`. The remaining providers retain their relative default priority. Fallback is enabled by default. Remove credentials for integrations that are not authorized.
+
+### Cross-search (opt-in)
+
+> [!WARNING]
+> GIPHY and KLIPY prohibit combining search results from other providers without explicit written approval. See the [GIPHY API terms](https://support.giphy.com/hc/en-us/articles/360028134111-GIPHY-API-Terms-of-Service) and [KLIPY API terms](https://klipy.com/support/api-terms). Separate groups alone do not establish permission for federated agent selection. Obtain applicable written approvals, including server-side use, and check the other participating provider's terms **before** enabling this feature. The setting is an operator attestation, not verification of provider approval.
+
+Cross-search makes one independent request per opted-in provider concurrently. It returns separate ordered groups with their own provider, status and results. It does not merge, rerank or deduplicate across providers. A failed or unconfigured provider is reported independently; a successful group remains available without retrying the failed provider. If all requests fail, the tool reports failure.
+
+After obtaining the required permissions, use the native settings interface (`hermes plugins config gifgrep`) or edit the plugin's settings in Hermes configuration. Example:
+
+```yaml
+plugins:
+  entries:
+    gifgrep:
+      settings:
+        cross_enabled: true
+        cross_providers: [giphy, klipy, gifs_so]
+        default_mode: cross
+```
+
+`cross_providers` must contain two or three distinct, approved provider identifiers. It defaults to an empty list. Set `default_mode: auto` to retain the usual sequential behavior while allowing explicit cross requests. To turn off cross-search, set the default mode back to `auto` and set `cross_enabled: false`.
+
+Limits apply **per provider**: with the default limit of 10, three providers may return up to 30 candidates from three requests. At the maximum of 50, up to 150 candidates are possible. This increases quota usage, context size and exposure of the generic query to participating providers. The plugin preserves group order, regardless of completion order; total latency depends on the slowest request. Each CLI invocation has a 20-second timeout; GIFs.so uses a 15-second HTTP socket timeout.
 
 ### GIFs.so
 
-Set `GIFS_API_KEY` in the Hermes environment using a key from [GIFs.so](https://gifs.so/). For anonymous testing, explicitly opt in through the plugin settings:
+Set `GIFS_API_KEY` if you want authenticated access, or explicitly enable anonymous mode:
 
 ```bash
 hermes config set plugins.entries.gifgrep.settings.gifs_so_anonymous true
 ```
 
-The [current API reference](https://gifs.so/docs) lists 30 requests/minute, 300/day anonymously or 500/day with a free key; quotas can change. No automatic registration or paid upgrade is performed. This adapter supports search through the documented REST endpoint and validates exact GIF CDN URLs. Source links are preserved when available. Sponsor entries are not organic GIFs; this plugin sends single reactions rather than rendering a browsing picker. Check applicable sponsor, attribution, and content requirements before using the service. GIFs.so has no equivalent content-rating filter in this API; review results before sharing.
+See [API documentation](https://gifs.so/docs) and [pricing](https://gifs.so/pricing) for current limits. No registration or paid upgrade is performed automatically. The REST adapter uses a fixed HTTPS endpoint, identifies the application, validates CDN URLs and does not retry authenticated failures anonymously. Recognized source links are preserved when available. Sponsor entries are not organic results; this plugin sends single reactions instead of rendering a browsing picker. Review the applicable sponsor, attribution and content requirements.
 
 ### Result limits
 
@@ -66,9 +121,20 @@ hermes config set plugins.entries.gifgrep.settings.default_limit 10
 hermes config set plugins.entries.gifgrep.settings.max_results 50
 ```
 
-Both values must be integers from 1 to 50, and the default must not exceed the maximum. Explicit requests above the operator limit are rejected. Search returns at most the requested number of usable GIFs; results are not padded or paginated automatically.
+Both values must be integers from 1 to 50, with the default no greater than the maximum. Requests above the configured maximum are rejected. Results are not padded or paginated automatically.
 
-## Development
+## Native tools
+
+| Tool | Purpose |
+| --- | --- |
+| `gif_search` | Search with the selected mode, optionally specifying a per-provider limit. |
+| `gif_prepare` | Validate the chosen GIF URL and its actual provider and return attributed Markdown for native delivery. |
+
+Sequential and explicit search return `results`. Cross-search returns `mode: cross` and `groups`; each group has `provider`, `status`, `results` and, when relevant, a sanitized `error`. Statuses are `ok`, `empty`, `unavailable`, `error` and `not_configured`.
+
+The plugin does not download, proxy, rehost, cache or directly send messages. Hermes handles delivery. Follow all provider branding, reporting and delivery requirements, including any requirements beyond the text attribution supplied by this plugin. Send only generic public search terms, not private messages. GIPHY uses rating G; KLIPY's upstream CLI uses its low content filter; GIFs.so does not expose an equivalent rating filter. Results are not independently moderated.
+
+## Development and validation
 
 ```bash
 python -m unittest discover -s tests -v
@@ -76,10 +142,10 @@ hermes plugins validate .
 hermes plugins doctor --ci .
 ```
 
-The standard-library adapter uses configurable provider selection, structured JSON, timeouts, CDN allowlists, and redacted errors. No Python dependencies are required. CI tests Python 3.11–3.14 on Linux and runs Semantic Release on main.
+The standard-library adapters use bounded responses, timeouts, CDN allowlists and sanitized errors. CI tests Python 3.11–3.14 on Linux and publishes releases via Semantic Release.
 
-Validated: Hermes 1.0.0 plugin discovery and registration, native validator, ARM64 upstream binary checksum and execution, and offline unit tests. Both providers have been tested end-to-end on Telegram with test keys. Discord delivery and production provider approval remain unverified. GIFs.so's REST contract is covered by offline tests; live anonymous access returned HTTP 403 on the test host. Authenticated GIFs.so access and delivery remain unverified. This is an independent community plugin, not affiliated with Nous Research or the media providers.
+Individual authenticated GIPHY/KLIPY and anonymous GIFs.so searches and Telegram delivery have been tested. Cross-search concurrency, independent failures and routing are tested offline; live federated requests require applicable provider approvals and have not been performed. Discord delivery, provider production approvals and broader GIFs.so source-link compatibility remain unverified.
 
 ## License
 
-MIT for this plugin. gifgrep and media remain subject to their own licenses and provider terms.
+[MIT](LICENSE) for this plugin. gifgrep and media remain subject to their own licenses and provider terms.

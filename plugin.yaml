@@ -1,6 +1,6 @@
 name: gifgrep
 version: 1.2.0
-description: Search and prepare animated reaction GIFs via the gifgrep CLI.
+description: Search and share reaction GIFs via GIPHY, KLIPY and GIFs.so.
 author: Ella Mizuki
 provides_tools:
   - gif_search
@@ -39,3 +39,15 @@ config_schema:
     type: bool
     default: false
     description: Opt in to GIFs.so anonymous searches when no key is configured.
+  default_mode:
+    type: str
+    default: auto
+    description: Mode used when provider is omitted (auto or cross).
+  cross_enabled:
+    type: bool
+    default: false
+    description: Opt in to federated search only after all applicable provider approvals.
+  cross_providers:
+    type: list
+    default: []
+    description: Explicit ordered list of two or three approved cross-search providers.

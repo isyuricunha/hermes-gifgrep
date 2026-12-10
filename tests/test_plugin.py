@@ -25,17 +25,33 @@ class PluginTest(unittest.TestCase):
         ctx.register_skill.assert_called_once()
         self.assertTrue(ctx.register_skill.call_args.args[1].is_file())
         search = tools["gif_search"]
-        self.assertEqual(search["schema"]["parameters"]["properties"]["provider"]["default"], "auto")
+        self.assertNotIn("default", search["schema"]["parameters"]["properties"]["provider"])
+        self.assertIn("cross", search["schema"]["parameters"]["properties"]["provider"]["enum"])
         with patch.object(plugin, "search", return_value=[]) as mocked:
             self.assertTrue(json.loads(search["handler"]({"query": "cat"}))["success"])
-            mocked.assert_called_once_with(query="cat", primary_provider="giphy", fallback_enabled=True, default_limit=10, max_results=50, gifs_so_anonymous=False)
+            mocked.assert_called_once_with(query="cat", primary_provider="giphy", fallback_enabled=True, default_limit=10, max_results=50, gifs_so_anonymous=False, default_mode="auto", cross_enabled=False, cross_providers=[])
             mocked.reset_mock()
-            settings.update(primary_provider="klipy", fallback_enabled=False, default_limit=10, max_results=50, gifs_so_anonymous=False)
+            settings.update(primary_provider="klipy", fallback_enabled=False, default_limit=10, max_results=50, gifs_so_anonymous=False, default_mode="auto", cross_enabled=False, cross_providers=[])
             self.assertTrue(json.loads(search["handler"]({"query": "cat", "provider": "giphy"}))["success"])
             mocked.assert_called_once_with(query="cat", provider="giphy", primary_provider="klipy",
-                                           fallback_enabled=False, default_limit=10, max_results=50, gifs_so_anonymous=False)
+                                           fallback_enabled=False, default_limit=10, max_results=50, gifs_so_anonymous=False, default_mode="auto", cross_enabled=False, cross_providers=[])
 
     def test_safe_errors(self):
         with patch.object(plugin, "search", side_effect=plugin.GifError("safe error")):
             self.assertEqual(json.loads(plugin.search_handler({"query": "cat"})),
                              {"success": False, "error": "safe error"})
+
+    def test_cross_response_and_config(self):
+        ctx = Mock()
+        settings = {"default_mode": "cross", "cross_enabled": True,
+                    "cross_providers": ["giphy", "gifs_so"]}
+        ctx.get_config.side_effect = lambda key, default: settings.get(key, default)
+        plugin.register(ctx)
+        handler = ctx.register_tool.call_args_list[0].kwargs["handler"]
+        for status, success in (("ok", True), ("empty", True), ("error", False), ("not_configured", False)):
+            data = {"mode": "cross", "groups": [{"provider": "giphy", "status": status, "results": []}]}
+            with patch.object(plugin, "search", return_value=data) as mocked:
+                self.assertEqual(json.loads(handler({"query": "cat"})), {"success": success, **data})
+                self.assertEqual(mocked.call_args.kwargs["default_mode"], "cross")
+                self.assertTrue(mocked.call_args.kwargs["cross_enabled"])
+                self.assertEqual(mocked.call_args.kwargs["cross_providers"], ["giphy", "gifs_so"])
