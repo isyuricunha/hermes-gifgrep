@@ -84,7 +84,7 @@ def _gif_info(data, max_bytes=MAX_GIF_BYTES):
 
 
 def _provider_for(url):
-    for provider in (*KEYS, "gifukai"):
+    for provider in (*KEYS, "gifukai", "nekos_best"):
         if media_url(url, provider):
             key = os.environ.get(KEYS.get(provider, ""), "").strip()
             if key and key in url:

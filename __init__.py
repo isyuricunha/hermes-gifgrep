@@ -8,6 +8,7 @@ from .client import GifError, search, prepare
 from .preview import inspect as inspect_gif, inspect_batch, DEFAULT_DOWNLOAD_MIB
 from .ranking import annotate
 from .gifukai import reaction, ACTIONS, PAIRINGS
+from . import nekos_best
 
 PROVIDER = {"type": "string", "enum": ["klipy", "giphy", "gifs_so"], "default": "klipy"}
 SEARCH_PROVIDER = {"type": "string", "enum": ["auto", "cross", "klipy", "giphy", "gifs_so"],
@@ -124,25 +125,41 @@ def register(ctx):
                        "frames": {"type": "integer", "minimum": 2, "maximum": 12, "default": 4}},
                       ["urls"]),
         handler=preview_handler("batch"), check_fn=preview_available, emoji="🎞️")
-    def gifukai_available():
-        return ctx.get_config("gifukai_enabled", True) is True
+    def reaction_available():
+        return (ctx.get_config("gifukai_enabled", True) is True
+                or ctx.get_config("nekos_best_enabled", True) is True)
 
     def reaction_handler(args, **kwargs):
-        if not gifukai_available():
-            return json.dumps({"success": False, "error": "Gifukai is disabled."})
         try:
-            return json.dumps({"success": True, **reaction(**args)}, ensure_ascii=False)
-        except (GifError, TypeError) as exc:
+            args = dict(args)
+            provider = args.pop("provider", None)
+            if provider is None:
+                provider = "gifukai" if ctx.get_config("gifukai_enabled", True) is True else "nekos_best"
+            if provider == "gifukai":
+                if ctx.get_config("gifukai_enabled", True) is not True:
+                    raise GifError("Gifukai is disabled.")
+                result = reaction(**args)
+            elif provider == "nekos_best":
+                if ctx.get_config("nekos_best_enabled", True) is not True:
+                    raise GifError("Nekos.best is disabled.")
+                if args.pop("pairing", None) is not None:
+                    raise GifError("Nekos.best does not support character pairing; use Gifukai.")
+                result = nekos_best.reaction(**args)
+            else:
+                raise GifError("Select gifukai or nekos_best.")
+            return json.dumps({"success": True, **result}, ensure_ascii=False)
+        except (GifError, TypeError, ValueError) as exc:
             return json.dumps({"success": False, "error": str(exc) if isinstance(exc, GifError)
-                               else "Invalid Gifukai reaction arguments."})
+                               else "Invalid anime reaction arguments."})
 
     ctx.register_tool(
         name="gif_react", toolset="gifgrep",
-        schema=schema("gif_react", "Get one random anime reaction GIF from free, keyless Gifukai by action. Returns ready-to-send Markdown with the original anime credit. Use for spontaneous anime reactions; not a free-text search. Does not send media.",
-                      {"action": {"type": "string", "enum": list(ACTIONS)},
+        schema=schema("gif_react", "Get one random anime reaction GIF from free keyless Gifukai or Nekos.best by action. Returns ready-to-send Markdown. Does not send media. Omit provider to prefer Gifukai when enabled. Actions are provider-specific.",
+                      {"action": {"type": "string", "enum": sorted(set(ACTIONS) | set(nekos_best.ACTIONS))},
+                       "provider": {"type": "string", "enum": ["gifukai", "nekos_best"]},
                        "pairing": {"type": "string", "enum": list(PAIRINGS),
-                                   "description": "Optional character filter: f/m solo; ff/fm/mf/mm actor then recipient. Omit if unspecified."}},
+                                   "description": "Gifukai only: f/m solo; ff/fm/mf/mm actor then recipient."}},
                       ["action"]),
-        handler=reaction_handler, check_fn=gifukai_available, emoji="🎞️")
+        handler=reaction_handler, check_fn=reaction_available, emoji="🎞️")
     ctx.register_skill("gifgrep", Path(__file__).parent / "skills/gifgrep/SKILL.md",
                        description="Search and send reaction GIFs using native gifgrep tools.")

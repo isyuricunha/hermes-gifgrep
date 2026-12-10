@@ -80,6 +80,7 @@ class GifukaiTest(unittest.TestCase):
         with patch.object(plugin, "reaction", return_value={"provider": "gifukai"}) as react:
             self.assertTrue(json.loads(tool["handler"]({"action": "laugh"}))["success"])
             settings["gifukai_enabled"] = False
+            settings["nekos_best_enabled"] = False
             self.assertFalse(tool["check_fn"]())
             self.assertFalse(json.loads(tool["handler"]({"action": "laugh"}))["success"])
             react.assert_called_once_with(action="laugh")

@@ -32,6 +32,8 @@ def media_url(value, provider):
         return False
     if any(ord(c) <= 32 or ord(c) >= 127 or c in '<>()\\' for c in value):
         return False
+    if provider == "nekos_best":
+        return bool(re.fullmatch(r"https://nekos\.best/api/v2/[a-z]+/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.gif", value))
     if provider == "gifukai":
         return bool(re.fullmatch(r"https://cdn\.gifukai\.com/[a-z]+/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.gif", value))
     if provider == "gifs_so":
