@@ -1,10 +1,12 @@
 name: gifgrep
 version: 1.3.0
-description: Search and share reaction GIFs via GIPHY, KLIPY and GIFs.so.
+description: Search, inspect and share reaction GIFs via GIPHY, KLIPY and GIFs.so.
 author: Ella Mizuki
 provides_tools:
   - gif_search
   - gif_prepare
+  - gif_still
+  - gif_sheet
 optional_env:
   - name: KLIPY_API_KEY
     description: KLIPY API key (approved integration)

@@ -17,6 +17,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      - name: Install checksum-verified gifgrep for real extraction tests
+        if: matrix.python == '3.14'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          cd "$tmp"
+          archive=gifgrep_0.4.6_linux_amd64.tar.gz
+          base=https://github.com/steipete/gifgrep/releases/download/v0.4.6
+          curl --fail --silent --show-error --location "$base/$archive" -o "$archive"
+          curl --fail --silent --show-error --location "$base/SHA256SUMS" -o SHA256SUMS
+          grep -E "[[:space:]]$archive$" SHA256SUMS | sha256sum --check -
+          tar -xzf "$archive"
+          install -m 0755 "$(find . -type f -name gifgrep -print -quit)" "$RUNNER_TEMP/gifgrep"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - run: python -m unittest discover -s tests -v
   release:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

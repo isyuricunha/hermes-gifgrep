@@ -5,6 +5,7 @@ import os
 import shutil
 
 from .client import GifError, search, prepare
+from .preview import inspect as inspect_gif
 
 PROVIDER = {"type": "string", "enum": ["klipy", "giphy", "gifs_so"], "default": "klipy"}
 SEARCH_PROVIDER = {"type": "string", "enum": ["auto", "cross", "klipy", "giphy", "gifs_so"],
@@ -74,5 +75,34 @@ def register(ctx):
         schema=schema("gif_prepare", "Prepare a selected GIF URL from gif_search with its actual provider for native Markdown delivery. Does not send it.",
                       {"url": {"type": "string", "maxLength": 4096}, "provider": PROVIDER}, ["url"]),
         handler=prepare_handler, check_fn=configured_available, emoji="🎞️")
+    def preview_handler(mode):
+        def handler(args, task_id=None, parent_agent=None, **kwargs):
+            try:
+                return inspect_gif(ctx, mode, task_id=task_id, parent_agent=parent_agent, **args)
+            except (GifError, TypeError) as exc:
+                return json.dumps({"success": False, "error": str(exc) if isinstance(exc, GifError)
+                                   else "Invalid GIF preview arguments."})
+        return handler
+
+    source_properties = {
+        "url": {"type": "string", "maxLength": 4096, "description": "Supported provider GIF CDN URL."},
+        "path": {"type": "string", "maxLength": 4096, "description": "Local .gif path resolved by Hermes; alternative to url."},
+        "question": {"type": "string", "maxLength": 500, "description": "Optional visual question; uses configured Hermes vision."},
+    }
+    def preview_available():
+        return bool(shutil.which("gifgrep"))
+
+    ctx.register_tool(
+        name="gif_still", toolset="gifgrep",
+        schema=schema("gif_still", "Inspect one GIF frame with Hermes vision. Supply exactly one URL or local path. Does not send media.",
+                      {**source_properties, "at": {"type": "number", "minimum": 0, "maximum": 300, "default": 0}}, []),
+        handler=preview_handler("still"), check_fn=preview_available, emoji="🎞️")
+    ctx.register_tool(
+        name="gif_sheet", toolset="gifgrep",
+        schema=schema("gif_sheet", "Inspect a chronological GIF contact sheet with Hermes vision. Supply exactly one URL or local path. Does not send media.",
+                      {**source_properties,
+                       "frames": {"type": "integer", "minimum": 2, "maximum": 12, "default": 9},
+                       "cols": {"type": "integer", "minimum": 1, "maximum": 4, "default": 3}}, []),
+        handler=preview_handler("sheet"), check_fn=preview_available, emoji="🎞️")
     ctx.register_skill("gifgrep", Path(__file__).parent / "skills/gifgrep/SKILL.md",
                        description="Search and send reaction GIFs using native gifgrep tools.")

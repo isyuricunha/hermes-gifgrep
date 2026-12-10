@@ -1,6 +1,6 @@
 # Hermes GIFgrep
 
-A native [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin and skill for searching and sharing animated reaction GIFs in chat. It connects GIPHY, KLIPY and GIFs.so through two native tools, with configurable automatic fallback and optional federated search. No extra server, MCP service, container, Python dependency or changes to Hermes core.
+A native [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin and skill for searching and sharing animated reaction GIFs in chat. It connects GIPHY, KLIPY and GIFs.so through four native tools, with configurable automatic fallback, optional federated search and visual GIF inspection. No extra server, MCP service, container, Python dependency or changes to Hermes core.
 
 [![CI](https://github.com/isyuricunha/hermes-gifgrep/actions/workflows/ci.yml/badge.svg)](https://github.com/isyuricunha/hermes-gifgrep/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/isyuricunha/hermes-gifgrep)](https://github.com/isyuricunha/hermes-gifgrep/releases)
@@ -13,6 +13,7 @@ A native [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin and
 - Sequential provider fallback, explicit provider selection and opt-in parallel cross-search.
 - Configurable result limits, provider priority and default search mode.
 - GIF URL validation, provider attribution and native chat delivery without rehosting.
+- Optional visual inspection using native gifgrep [still](https://gifgrep.com/still.html) and [sheet](https://gifgrep.com/sheet.html) commands with Hermes vision.
 - Optional anonymous GIFs.so access, with no account or API key required where supported.
 
 ## Use cases
@@ -24,6 +25,8 @@ Give a personal assistant a more expressive way to respond in casual conversatio
 | Send me a laughing anime GIF. | Search using the operator's default mode, select a relevant GIF and reply with the animation. |
 | Find a celebration GIF using KLIPY. | Search only KLIPY, without fallback. |
 | Search for a happy cat GIF across providers. | Use opt-in cross-search when authorized; inspect separate provider results and send one appropriate reaction. |
+| Find a chibi laugh GIF and check what actually happens before sending it. | Search, inspect the chosen candidate with a contact sheet, and send the original animation. |
+| What happens in this local animated GIF? | Sample its frames and use Hermes vision to describe the visible reaction. |
 
 Hermes handles delivery to the current conversation. Telegram animation delivery has been tested with all three providers; Discord delivery has not yet been verified.
 
@@ -34,7 +37,7 @@ This project was inspired by the [gifgrep skill in OpenClaw](https://github.com/
 ## Requirements
 
 - Hermes Agent 1.0.0 or a compatible later release.
-- gifgrep 0.4.6 or later on the Hermes process PATH for GIPHY and KLIPY. GIFs.so does not require the CLI.
+- gifgrep 0.4.6 or later on the Hermes process PATH for GIPHY and KLIPY. GIFs.so search does not require the CLI, but visual inspection does.
 - Credentials where required, and applicable provider permission. GIPHY requires client-side requests unless otherwise agreed; KLIPY requires prior approval for server-side integrations. Review the [GIPHY API documentation](https://developers.giphy.com/docs/api/), [GIPHY API terms](https://support.giphy.com/hc/en-us/articles/360028134111-GIPHY-API-Terms-of-Service), and [KLIPY integration requirements](https://docs.klipy.com/) before enabling those providers.
 
 ## Installation
@@ -129,10 +132,30 @@ Both values must be integers from 1 to 50, with the default no greater than the 
 | --- | --- |
 | `gif_search` | Search with the selected mode, optionally specifying a per-provider limit. |
 | `gif_prepare` | Validate the chosen GIF URL and its actual provider and return attributed Markdown for native delivery. |
+| `gif_still` | Extract one frame at a timestamp and inspect it through Hermes vision. |
+| `gif_sheet` | Inspect a contact sheet of chronologically sampled GIF frames using Hermes vision. |
 
 Sequential and explicit search return `results`. Cross-search returns `mode: cross` and `groups`; each group has `provider`, `status`, `results` and, when relevant, a sanitized `error`. Statuses are `ok`, `empty`, `unavailable`, `error` and `not_configured`.
 
-The plugin does not download, proxy, rehost, cache or directly send messages. Hermes handles delivery. Follow all provider branding, reporting and delivery requirements, including any requirements beyond the text attribution supplied by this plugin. Send only generic public search terms, not private messages. GIPHY uses rating G; KLIPY's upstream CLI uses its low content filter; GIFs.so does not expose an equivalent rating filter. Results are not independently moderated.
+Search and preparation do not download, proxy, rehost, cache or directly send messages. Optional visual inspection temporarily processes GIF bytes; Hermes handles delivery of the original animation. Follow all provider branding, reporting and delivery requirements, including any requirements beyond the text attribution supplied by this plugin. Send only generic public search terms, not private messages. GIPHY uses rating G; KLIPY's upstream CLI uses its low content filter; GIFs.so does not expose an equivalent rating filter. Results are not independently moderated.
+
+## Visual inspection
+
+The bundled skill uses visual inspection on request or when a candidate's title is ambiguous. Ordinary reactions do not require an additional vision call. Both tools accept exactly one supported provider GIF URL or a local `.gif` path, plus an optional visual question. Examples:
+
+```json
+{"url":"<GIF URL returned by gif_search>","frames":9,"cols":3,"question":"Is the character laughing or crying?"}
+```
+
+For `gif_still`, use `at` in seconds (0–300) instead of `frames` and `cols`. The contact sheet uses 9 frames and 3 columns by default, with 2–12 sampled frames and 1–4 columns. The CLI may return fewer distinct frames when the source is short. Sample order is chronological, not a full video analysis.
+
+The implementation delegates to Hermes' existing `vision_analyze` tool through its native plugin dispatch interface. It uses the configured main model's native vision or auxiliary vision model, rather than a separate inference client. Visual calls may consume model tokens or provider quota. The model can infer motion from sampled frames, but cannot see every moment or hear audio.
+
+Remote GIFs are limited to the supported provider CDNs and downloaded using Hermes' SSRF-protected HTTP client, with no redirects or provider credentials. Local paths use the Hermes media resolver and its filesystem restrictions. Processing is bounded to 8 MiB of GIF input, 1024 pixels per edge, 512 source frames, 32 million cumulative decoded canvas pixels, 8 million sheet pixels and 8 MiB of PNG output. At most two visual inspections per plugin process can run concurrently; extraction has a 20-second subprocess timeout. Oversized or unsupported GIFs can still be sent through the original search/prepare workflow without inspection.
+
+Temporary input is removed automatically on completion or error. The preview itself is not saved or rehosted by this plugin; normal Hermes model/history retention still applies. Review the applicable media processing, provider and model terms. A successful preview does not mean the GIF has been delivered to chat.
+
+Compatibility: visual inspection uses Hermes' documented tool dispatcher and SSRF client, plus currently internal helpers for media resolution, website policy and vision availability. Those internal helpers may change in future Hermes releases. Hermes 1.0.0 is the verified baseline; search and preparation do not depend on the preview helpers at import time.
 
 ## Development and validation
 
@@ -142,9 +165,9 @@ hermes plugins validate .
 hermes plugins doctor --ci .
 ```
 
-The standard-library adapters use bounded responses, timeouts, CDN allowlists and sanitized errors. CI tests Python 3.11–3.14 on Linux and publishes releases via Semantic Release.
+The standard-library adapters use bounded responses, timeouts, CDN allowlists and sanitized errors. CI tests Python 3.11–3.14 on Linux, exercises real gifgrep extraction with a checksum-verified CLI on Python 3.14, and publishes releases via Semantic Release.
 
-Individual authenticated GIPHY/KLIPY and anonymous GIFs.so searches and Telegram delivery have been tested. Cross-search concurrency, independent failures and routing are tested offline; live federated requests require applicable provider approvals and have not been performed. Discord delivery, provider production approvals and broader GIFs.so source-link compatibility remain unverified.
+Individual authenticated GIPHY/KLIPY and anonymous GIFs.so searches and Telegram delivery have been tested. Visual extraction has been tested with synthetic GIFs and real GIFs.so media on Linux ARM64, including Hermes local resolution and native multimodal image preparation. Actual visual inference through a chat model remains to be verified. Cross-search concurrency, independent failures and routing are tested offline; live federated requests require applicable provider approvals and have not been performed. Discord delivery, provider production approvals and broader GIFs.so source-link compatibility remain unverified.
 
 ## License
 
