@@ -58,3 +58,7 @@ config_schema:
     type: int
     default: 15
     description: Maximum GIF input in MiB (1 to 20, limited by gifgrep).
+  klipy_message_attribution:
+    type: bool
+    default: false
+    description: Include optional Powered by KLIPY text in each shared GIF message.

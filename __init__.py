@@ -43,9 +43,9 @@ def search_handler(args, *, primary_provider="giphy", fallback_enabled=True,
                            else "Invalid search arguments."})
 
 
-def prepare_handler(args, **kwargs):
+def prepare_handler(args, *, klipy_message_attribution=False, **kwargs):
     try:
-        return json.dumps({"success": True, **prepare(**args)}, ensure_ascii=False)
+        return json.dumps({"success": True, **prepare(**args, klipy_message_attribution=klipy_message_attribution)}, ensure_ascii=False)
     except (GifError, TypeError) as exc:
         return json.dumps({"success": False, "error": str(exc) if isinstance(exc, GifError)
                            else "Invalid prepare arguments."})
@@ -62,6 +62,9 @@ def register(ctx):
                               cross_enabled=ctx.get_config("cross_enabled", False),
                               cross_providers=ctx.get_config("cross_providers", []), **kwargs)
 
+    def configured_prepare(args, **kwargs):
+        return prepare_handler(args, klipy_message_attribution=ctx.get_config("klipy_message_attribution", False), **kwargs)
+
     def configured_available():
         return available(ctx.get_config("gifs_so_anonymous", False))
 
@@ -76,7 +79,7 @@ def register(ctx):
         name="gif_prepare", toolset="gifgrep",
         schema=schema("gif_prepare", "Prepare a selected GIF URL from gif_search with its actual provider for native Markdown delivery. Does not send it.",
                       {"url": {"type": "string", "maxLength": 4096}, "provider": PROVIDER}, ["url"]),
-        handler=prepare_handler, check_fn=configured_available, emoji="🎞️")
+        handler=configured_prepare, check_fn=configured_available, emoji="🎞️")
     def preview_handler(mode):
         def handler(args, task_id=None, parent_agent=None, **kwargs):
             try:

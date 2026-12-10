@@ -131,7 +131,7 @@ Both values must be integers from 1 to 50, with the default no greater than the 
 | Tool | Purpose |
 | --- | --- |
 | `gif_search` | Search with the selected mode, optionally specifying a per-provider limit. |
-| `gif_prepare` | Validate the chosen GIF URL and its actual provider and return attributed Markdown for native delivery. |
+| `gif_prepare` | Validate the chosen GIF URL and its actual provider and return Markdown for native delivery with provider-specific message attribution. |
 | `gif_still` | Extract one frame at a timestamp and inspect it through Hermes vision. |
 | `gif_sheet` | Inspect a contact sheet of chronologically sampled GIF frames using Hermes vision. |
 | `gif_inspect_batch` | Compare up to four candidates in one labeled image and one native vision dispatch. |
@@ -139,6 +139,18 @@ Both values must be integers from 1 to 50, with the default no greater than the 
 Sequential and explicit search return `results`. Cross-search returns `mode: cross` and `groups`; each group has `provider`, `status`, `results` and, when relevant, a sanitized `error`. Statuses are `ok`, `empty`, `unavailable`, `error` and `not_configured`.
 
 Search and preparation do not download, proxy, rehost, cache or directly send messages. Optional visual inspection temporarily processes GIF bytes; Hermes handles delivery of the original animation. Follow all provider branding, reporting and delivery requirements, including any requirements beyond the text attribution supplied by this plugin. Send only generic public search terms, not private messages. GIPHY uses rating G; KLIPY's upstream CLI uses its low content filter; GIFs.so does not expose an equivalent rating filter. Results are not independently moderated.
+
+### Provider attribution
+
+This integration uses [KLIPY](https://klipy.com/), [GIPHY](https://giphy.com/) and [GIFs.so](https://gifs.so/).
+
+KLIPY's [API attribution guidelines](https://docs.klipy.com/gif-api/gifs-search-api) make the shared-content watermark and per-content “Powered by KLIPY” mark optional. The plugin omits that message footer by default; the provider remains identified in tool results and the plugin description. Operators must still provide visible application-level branding and any supplied creator/source attribution under the [KLIPY API terms](https://klipy.com/support/api-terms). A README credit alone is not a substitute for required user-facing branding. To restore the optional message footer:
+
+```bash
+hermes config set plugins.entries.gifgrep.settings.klipy_message_attribution true
+```
+
+GIPHY's [API attribution requirements](https://developers.giphy.com/docs/api/) require visible branding where its API is used; its message text remains unchanged. Operators are responsible for any required official marks and creator/source credits. GIFs.so attribution text remains unchanged, and source links should be preserved when available. The KLIPY setting does not affect either provider.
 
 ## Visual inspection
 

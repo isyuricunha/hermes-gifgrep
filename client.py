@@ -272,12 +272,18 @@ def _search_gifs_so(query, limit, *, anonymous=False):
             for row in data["items"][:limit] if isinstance(row, dict)]
     return _normalize(rows, "gifs_so", limit, key)
 
-def prepare(url, provider="klipy"):
+def prepare(url, provider="klipy", *, klipy_message_attribution=False):
     if not media_url(url, provider):
         raise GifError("Expected an HTTPS GIF URL from the selected provider's media CDN.")
     key = os.environ.get(KEYS[provider], "").strip()
     if key and key in url:
         raise GifError("Unexpected credential in media URL.")
-    # No rehosting, downloads, caching, or direct gateway calls.
-    return {"provider": provider, "url": url, "attribution": ATTRIBUTION[provider],
-            "markdown": f"![GIF]({url})\n{ATTRIBUTION[provider]}"}
+    # KLIPY explicitly makes per-message branding optional. Keep provider identity
+    # and application-level attribution; do not change other providers' footers.
+    if type(klipy_message_attribution) is not bool:
+        raise GifError("Invalid KLIPY message attribution setting.")
+    attribution = "" if provider == "klipy" and not klipy_message_attribution else ATTRIBUTION[provider]
+    markdown = f"![GIF]({url})"
+    if attribution:
+        markdown += "\n" + attribution
+    return {"provider": provider, "url": url, "attribution": attribution, "markdown": markdown}

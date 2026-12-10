@@ -103,7 +103,8 @@ class FallbackTest(unittest.TestCase):
     def test_actual_provider_attribution(self, run, which):
         run.side_effect = [success(), success(KLIPY)]
         row = client.search("cat")[0]
-        self.assertIn("Powered by KLIPY", client.prepare(row["url"], row["provider"])["markdown"])
+        self.assertEqual(client.prepare(row["url"], row["provider"])["provider"], "klipy")
+        self.assertEqual(client.prepare(row["url"], row["provider"])["attribution"], "")
         with self.assertRaises(client.GifError):
             client.prepare(row["url"], "giphy")
 

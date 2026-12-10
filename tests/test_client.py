@@ -23,7 +23,21 @@ class ClientTest(unittest.TestCase):
 
     def test_prepare_preserves_url(self):
         self.assertIn(URL, client.prepare(URL)["markdown"])
-        self.assertIn("Powered by KLIPY", client.prepare(URL)["markdown"])
+        self.assertEqual(client.prepare(URL)["markdown"], f"![GIF]({URL})")
+        self.assertEqual(client.prepare(URL)["attribution"], "")
+        self.assertEqual(client.prepare(URL)["provider"], "klipy")
+
+    def test_klipy_optional_message_attribution(self):
+        self.assertIn("Powered by KLIPY", client.prepare(URL, klipy_message_attribution=True)["markdown"])
+        with self.assertRaises(client.GifError):
+            client.prepare(URL, klipy_message_attribution="false")
+
+    def test_giphy_message_attribution_unchanged(self):
+        url = "https://media2.giphy.com/a.gif"
+        for enabled in (False, True):
+            result = client.prepare(url, "giphy", klipy_message_attribution=enabled)
+            self.assertEqual(result["attribution"], "Powered by GIPHY")
+            self.assertEqual(result["markdown"], f"![GIF]({url})\nPowered by GIPHY")
 
     @patch("client.shutil.which", return_value="/usr/bin/gifgrep")
     @patch.dict(os.environ, {"KLIPY_API_KEY": "test-key", "OTHER_SECRET": "private"}, clear=True)

@@ -55,3 +55,20 @@ class PluginTest(unittest.TestCase):
                 self.assertEqual(mocked.call_args.kwargs["default_mode"], "cross")
                 self.assertTrue(mocked.call_args.kwargs["cross_enabled"])
                 self.assertEqual(mocked.call_args.kwargs["cross_providers"], ["giphy", "gifs_so"])
+
+    def test_klipy_footer_setting(self):
+        ctx = Mock()
+        settings = {}
+        ctx.get_config.side_effect = lambda key, default: settings.get(key, default)
+        plugin.register(ctx)
+        tools = {call.kwargs["name"]: call.kwargs for call in ctx.register_tool.call_args_list}
+        handler = tools["gif_prepare"]["handler"]
+        url = "https://static.klipy.com/a.gif"
+        args = {"url": url, "provider": "klipy"}
+        result = json.loads(handler(args))
+        self.assertTrue(result["success"])
+        self.assertEqual(result["markdown"], f"![GIF]({url})")
+        settings["klipy_message_attribution"] = True
+        self.assertIn("Powered by KLIPY", json.loads(handler(args))["markdown"])
+        settings["klipy_message_attribution"] = "false"
+        self.assertFalse(json.loads(handler(args))["success"])
