@@ -6,6 +6,9 @@ A native [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin and
 [![Release](https://img.shields.io/github/v/release/isyuricunha/hermes-gifgrep)](https://github.com/isyuricunha/hermes-gifgrep/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
+> [!IMPORTANT]
+> Each media provider has its own terms, attribution requirements and restrictions. In particular, Nekos.best prohibits commercial use and downloading media assets; Gifukai prohibits dataset collection and AI training. Read [third-party provider policies](#third-party-provider-policies) before enabling integrations or using visual inspection. This project's MIT license covers its own code, not third-party GIFs or API usage rights.
+
 ## Features
 
 - Native Hermes plugin and bundled skill for natural GIF reactions.
@@ -28,7 +31,7 @@ Give a personal assistant a more expressive way to respond in casual conversatio
 | Find a chibi laugh GIF and check what actually happens before sending it. | Search, inspect the chosen candidate with a contact sheet, and send the original animation. |
 | What happens in this local animated GIF? | Sample its frames and use Hermes vision to describe the visible reaction. |
 
-Hermes handles delivery to the current conversation. Telegram animation delivery has been tested with all three providers; Discord delivery has not yet been verified.
+Hermes handles delivery to the current conversation. Telegram animation delivery has been tested with GIPHY, KLIPY and GIFs.so. Native delivery with Gifukai and Nekos.best, and Discord delivery, have not yet been verified.
 
 ## Origin and credits
 
@@ -90,7 +93,7 @@ Gifukai is operated by [lucialv](https://github.com/lucialv); this integration i
 {"provider":"nekos_best","action":"laugh"}
 ```
 
-The adapter requests one result from the documented v2 API, preserves its original URL and anime metadata, and returns Markdown for native animated delivery. No provider footer is required. Pairing filters remain exclusive to Gifukai. Nekos.best is intended for personal, noncommercial use; review its [API reference](https://docs.nekos.best/getting-started/api-reference.html), [terms](https://docs.nekos.best/legal/tos) and [FAQ](https://docs.nekos.best/getting-started/faq). Do not cache, archive, rehost, bulk-download or train on its media. The existing vision tools support bounded, temporary inspection when needed; the FAQ also broadly prohibits downloading, so operators should clarify that use with the provider before enabling inspection. No guarantee of ongoing service availability is implied.
+The adapter requests one result from the documented v2 API, preserves its original URL and anime metadata, and returns Markdown for native animated delivery. The FAQ does not require a provider branding footer; existing creator/source credits must not be obscured. Pairing filters remain exclusive to Gifukai. Nekos.best is intended for personal, noncommercial use. Read the [provider policy notice below](#third-party-provider-policies), especially the restrictions on downloading and temporary visual inspection.
 
 Enabled by default. Disable with:
 
@@ -99,6 +102,43 @@ hermes config set plugins.entries.gifgrep.settings.nekos_best_enabled false
 ```
 
 Nekos.best reactions are separate from the three general-purpose search providers; mixed-provider search and preview opt-in rules remain unchanged.
+
+## Third-party provider policies
+
+**Independent integration.** Hermes GIFgrep is not affiliated with or endorsed by the media providers. The project license applies only to this project's code. Provider terms and the original creators' rights govern access to and use of media. The availability of a tool is not proof of permission.
+
+| Provider | Official policies |
+| --- | --- |
+| GIPHY | [API terms](https://support.giphy.com/hc/en-us/articles/360028134111-GIPHY-API-Terms-of-Service), [API documentation](https://developers.giphy.com/docs/api/) |
+| KLIPY | [API terms](https://klipy.com/support/api-terms), [integration documentation](https://docs.klipy.com/) |
+| GIFs.so | [API documentation](https://gifs.so/docs), [pricing](https://gifs.so/pricing) |
+| Gifukai | [Terms of service](https://gifukai.com/legal/terms) |
+| Nekos.best | [Terms of service](https://docs.nekos.best/legal/tos), [FAQ](https://docs.nekos.best/getting-started/faq) |
+
+### Gifukai and Nekos.best
+
+Policy review: December 10, 2026. The official documents take precedence over this summary.
+
+- **Gifukai:** permits use in applications and bots, including commercial use under its conditions. Preserve supplied source attribution. Do not collect its library, redistribute it as a dataset or competing service, or use its media for model training or fine-tuning.
+- **Nekos.best:** noncommercial use only. Its terms prohibit rehosting, monetization, obscuring credits, automated extraction and training-data collection. The FAQ explicitly extends its media restrictions to downloading and caching actual GIF/image assets; it does not state an exception for temporary downloads. Private caching of JSON API responses is distinct from caching media. Provider branding is optional, and creator credits are encouraged.
+- **Both providers:** retain original ownership rights, prohibit AI training/data collection with their media, and may enforce traffic and abuse restrictions. Free access is not a guarantee of unlimited availability.
+
+### Media delivery and visual inspection
+
+The reaction adapters request metadata and return the provider's original media URL in Markdown. Hermes, rather than this plugin, handles the chat platform's native animation delivery. Depending on the gateway and platform, this may involve fetching, transferring or retaining media on platform infrastructure.
+
+Optional vision tools fetch GIF bytes, generate temporary frames/contact sheets and pass those images to Hermes' configured vision system for inference. They are not designed to create datasets or train models. Temporary plugin files are removed, but normal Hermes, model-provider and messaging-platform retention may still apply. This is not a claim that temporary processing is permitted under every provider's terms.
+
+> [!WARNING]
+> Nekos.best's FAQ expressly prohibits downloading media, and its terms prohibit automated extraction. We have not obtained a provider determination that temporary frame extraction, external vision inference or native delivery involving media transfers is permitted. Do not use those workflows with Nekos.best unless the relevant use is confirmed permissible. Use only the original URL where permitted, preserve existing credits, and disable the provider if your intended workflow cannot comply.
+
+To disable Nekos.best entirely:
+
+```bash
+hermes config set plugins.entries.gifgrep.settings.nekos_best_enabled false
+```
+
+Do not bypass provider safeguards or access denials. Obtain any necessary approvals before server-side integration, cross-search or other restricted usage. See the [cross-search warning](#cross-search-opt-in) and [provider attribution guidance](#provider-attribution). Review current provider policies before use.
 
 ## Search modes
 
