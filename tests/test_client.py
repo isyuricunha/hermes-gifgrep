@@ -79,3 +79,18 @@ class ClientTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_prepare_infers_provider_but_respects_explicit_selection(self):
+        urls = {"klipy": URL, "giphy": "https://media2.giphy.com/a.gif",
+                "gifs_so": "https://media.gifs.so/assets/" + "a"*64 + ".gif"}
+        for provider, url in urls.items():
+            with self.subTest(provider=provider):
+                result = client.prepare(url)
+                self.assertEqual(result["provider"], provider)
+                self.assertEqual(result, client.prepare(url, provider))
+                for wrong in set(urls) - {provider}:
+                    with self.assertRaises(client.GifError):
+                        client.prepare(url, wrong)
+        for url in ("https://evil.test/a.gif", "https://cdn.gifukai.com/hi/4153fc98-80d6-4526-b5e1-61986ebfb3b9.gif"):
+            with self.assertRaises(client.GifError):
+                client.prepare(url)

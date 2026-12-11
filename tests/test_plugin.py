@@ -72,3 +72,16 @@ class PluginTest(unittest.TestCase):
         self.assertIn("Powered by KLIPY", json.loads(handler(args))["markdown"])
         settings["klipy_message_attribution"] = "false"
         self.assertFalse(json.loads(handler(args))["success"])
+
+    def test_prepare_available_without_search_credentials(self):
+        ctx = Mock()
+        ctx.get_config.side_effect = lambda key, default: default
+        plugin.register(ctx)
+        tools = {call.kwargs["name"]: call.kwargs for call in ctx.register_tool.call_args_list}
+        self.assertNotIn("check_fn", tools["gif_prepare"])
+        self.assertNotIn("default", tools["gif_prepare"]["schema"]["parameters"]["properties"]["provider"])
+        with patch.object(plugin, "available", return_value=False):
+            result = json.loads(tools["gif_prepare"]["handler"]({"url": "https://media.giphy.com/a.gif"}))
+        self.assertTrue(result["success"])
+        self.assertEqual(result["provider"], "giphy")
+        self.assertIn("Powered by GIPHY", result["markdown"])

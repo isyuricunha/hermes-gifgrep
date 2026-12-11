@@ -211,7 +211,7 @@ Both values must be integers from 1 to 50, with the default no greater than the 
 | Tool | Purpose |
 | --- | --- |
 | `gif_search` | Search with the selected mode, optionally specifying a per-provider limit. |
-| `gif_prepare` | Validate the chosen GIF URL and its actual provider and return Markdown for native delivery with provider-specific message attribution. |
+| `gif_prepare` | Validate a chosen search GIF URL and return Markdown with provider-specific message attribution. Omit the provider to infer it from the known CDN; explicit mismatches are rejected. No API request or key is required for preparation. |
 | `gif_still` | Extract one frame at a timestamp and inspect it through Hermes vision. |
 | `gif_sheet` | Inspect a contact sheet of chronologically sampled GIF frames using Hermes vision. |
 | `gif_inspect_batch` | Compare up to four candidates in one labeled image and one native vision dispatch. |

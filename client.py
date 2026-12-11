@@ -310,7 +310,11 @@ def _search_gifs_so(query, limit, *, anonymous=False):
             for row in data["items"][:limit] if isinstance(row, dict)]
     return _normalize(rows, "gifs_so", limit, key)
 
-def prepare(url, provider="klipy", *, source_url=None, klipy_message_attribution=False):
+def prepare(url, provider=None, *, source_url=None, klipy_message_attribution=False):
+    if provider is None:
+        # The three search CDNs are disjoint. Avoid a misleading KLIPY
+        # default when an agent omits the provider, without accepting new hosts.
+        provider = next((p for p in KEYS if media_url(url, p)), None)
     if provider not in KEYS or not media_url(url, provider):
         raise GifError("Expected an HTTPS GIF URL from the selected search provider's media CDN.")
     key = provider_key(provider)

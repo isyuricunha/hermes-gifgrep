@@ -9,7 +9,7 @@ from .ranking import annotate
 from .gifukai import reaction, ACTIONS, PAIRINGS
 from . import nekos_best
 
-PROVIDER = {"type": "string", "enum": ["klipy", "giphy", "gifs_so"], "default": "klipy"}
+PROVIDER = {"type": "string", "enum": ["klipy", "giphy", "gifs_so"], "description": "Actual search provider; omit to infer from its validated CDN URL."}
 SEARCH_PROVIDER = {"type": "string", "enum": ["auto", "cross", "klipy", "giphy", "gifs_so"],
                    "description": "Omit to use the operator's default mode (auto or opt-in cross)."}
 
@@ -80,7 +80,7 @@ def register(ctx):
         schema=schema("gif_prepare", "Prepare a selected GIF URL from gif_search with its actual provider for native Markdown delivery. Does not send it.",
                       {"url": {"type": "string", "maxLength": 4096}, "provider": PROVIDER,
                        "source_url": {"type": "string", "maxLength": 400, "description": "For GIFs.so, pass the original source_url from the chosen search result when present."}}, ["url"]),
-        handler=configured_prepare, check_fn=configured_available, emoji="🎞️")
+        handler=configured_prepare, emoji="🎞️")
     def preview_handler(mode):
         def handler(args, task_id=None, parent_agent=None, **kwargs):
             try:
