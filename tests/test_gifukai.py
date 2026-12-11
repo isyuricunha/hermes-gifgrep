@@ -34,7 +34,7 @@ class GifukaiTest(unittest.TestCase):
             request = build.return_value.open.call_args.args[0]
             self.assertEqual(request.full_url, "https://api.gifukai.com/v1/hug?pairing=fm")
             self.assertNotIn("Authorization", request.headers)
-            self.assertEqual(result["markdown"], f"![GIF]({URL})\nAnime: Example Anime")
+            self.assertEqual(result["markdown"], f"Anime: Example Anime\n![GIF]({URL})")
             self.assertEqual(result["provider"], "gifukai")
             self.assertEqual(preview._provider_for(URL), "gifukai")
             with self.assertRaises(client.GifError):

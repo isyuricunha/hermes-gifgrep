@@ -36,6 +36,18 @@ class PluginTest(unittest.TestCase):
             mocked.assert_called_once_with(query="cat", provider="giphy", primary_provider="klipy",
                                            fallback_enabled=False, default_limit=10, max_results=50, gifs_so_anonymous=False, default_mode="auto", cross_enabled=False, cross_providers=[])
 
+    def test_delivery_tools_and_skill_require_final_block(self):
+        ctx = Mock()
+        plugin.register(ctx)
+        tools = {call.kwargs["name"]: call.kwargs for call in ctx.register_tool.call_args_list}
+        for name in ("gif_prepare", "gif_react"):
+            description = tools[name]["schema"]["description"]
+            self.assertIn("as the final block", description)
+            self.assertIn("Do not write anything after it", description)
+        skill = (ROOT / "skills/gifgrep/SKILL.md").read_text()
+        self.assertIn("Do not insert conversational text between these lines", skill)
+        self.assertIn("This rule applies equally to gif_react and gif_prepare", skill)
+
     def test_safe_errors(self):
         with patch.object(plugin, "search", side_effect=plugin.GifError("safe error")):
             self.assertEqual(json.loads(plugin.search_handler({"query": "cat"})),

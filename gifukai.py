@@ -57,7 +57,7 @@ def reaction(action, pairing=None):
     attribution = "Anime: " + escaped
     result = {"provider": "gifukai", "action": action, "pairing": row["pairing"],
               "source_anime": anime, "url": media, "attribution": attribution,
-              "markdown": f"![GIF]({media})\n{attribution}"}
+              "markdown": f"{attribution}\n![GIF]({media})"}
     size = row.get("size_bytes")
     if type(size) is int and size > 0:
         result["size_bytes"] = size

@@ -223,6 +223,8 @@ Search and preparation do not download, proxy, rehost, cache or directly send me
 
 ### Provider attribution
 
+Complete the conversational reply (including any follow-up questions) before appending the tool's entire returned Markdown block. Its order is attribution, optional source link, then the GIF image tag. Do not append further conversational text or duplicate credits. The gateway delivers the animation after the text. This applies to both search and reaction results; attribution-free results remain image-only.
+
 This integration uses [KLIPY](https://klipy.com/), [GIPHY](https://giphy.com/) and [GIFs.so](https://gifs.so/).
 
 KLIPY's [API attribution guidelines](https://docs.klipy.com/gif-api/gifs-search-api) make the shared-content watermark and per-content “Powered by KLIPY” mark optional. The plugin omits that message footer by default; the provider remains identified in tool results and the plugin description. Operators must still provide visible application-level branding and any supplied creator/source attribution under the [KLIPY API terms](https://klipy.com/support/api-terms). A README credit alone is not a substitute for required user-facing branding. To restore the optional message footer:

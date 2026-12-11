@@ -431,13 +431,13 @@ def prepare(url, provider=None, *, source_url=None, klipy_message_attribution=Fa
     if type(klipy_message_attribution) is not bool:
         raise GifError("Invalid KLIPY message attribution setting.")
     attribution = "" if provider == "klipy" and not klipy_message_attribution else ATTRIBUTION[provider]
-    markdown = f"![GIF]({url})"
-    if attribution:
-        markdown += "\n" + attribution
-    result = {"provider": provider, "url": url, "attribution": attribution, "markdown": markdown}
+    image = f"![GIF]({url})"
+    footer = [attribution] if attribution else []
+    result = {"provider": provider, "url": url, "attribution": attribution}
     if source_url is not None:
         if provider != "gifs_so" or not source_url_valid(source_url) or (key and key in source_url):
             raise GifError("Expected a recognized GIFs.so source URL.")
         result["source_url"] = source_url
-        result["markdown"] += "\n[Source](" + source_url + ")"
+        footer.append("[Source](" + source_url + ")")
+    result["markdown"] = "\n".join([*footer, image])
     return result
