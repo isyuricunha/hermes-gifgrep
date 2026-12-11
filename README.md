@@ -249,7 +249,7 @@ Remote GIFs are limited to the supported provider CDNs and downloaded using Herm
 
 Temporary input is removed automatically on completion or error. The preview itself is not saved or rehosted by this plugin; normal Hermes model/history retention still applies. Review the applicable media processing, provider and model terms. A successful preview does not mean the GIF has been delivered to chat.
 
-Compatibility: visual inspection uses Hermes' documented tool dispatcher and SSRF client, plus currently internal helpers for media resolution, website policy and vision availability. Those internal helpers may change in future Hermes releases. Hermes 1.0.0 is the verified baseline; search and preparation do not depend on the preview helpers at import time.
+Compatibility: visual inspection uses Hermes' documented tool dispatcher and SSRF client, and the public registry for vision availability, plus currently internal helpers for media resolution and website policy. Those internal helpers may change in future Hermes releases. Hermes 1.0.0 is the verified baseline; search and preparation do not depend on the preview helpers at import time.
 
 ### Batch inspection and metadata relevance
 

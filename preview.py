@@ -211,8 +211,14 @@ def extract_png(data, mode, *, at=0.0, frames=9, cols=None, max_bytes=MAX_GIF_BY
         return png
 
 
+def _vision_available():
+    # Use the documented public registry, including its exact per-tool check.
+    # The vision toolset also contains video tools; a toolset check is too broad.
+    from tools.registry import registry
+    return bool(registry.get_definitions({"vision_analyze"}, quiet=True))
+
+
 def inspect(ctx, mode, *, url=None, path=None, question=None, at=0.0, frames=9, cols=None, task_id=None, parent_agent=None, max_download_mib=DEFAULT_DOWNLOAD_MIB):
-    from tools.vision_tools import check_vision_requirements
     if (url is None) == (path is None):
         raise GifError("Supply exactly one provider URL or local GIF path.")
     if question is not None and (not isinstance(question, str) or len(question) > 500 or not question.strip()):
@@ -221,7 +227,7 @@ def inspect(ctx, mode, *, url=None, path=None, question=None, at=0.0, frames=9, 
     cols = _validate_options(mode, at, frames, cols)
     if not shutil.which("gifgrep"):
         raise GifError("Install gifgrep to use frame extraction.")
-    if not check_vision_requirements():
+    if not _vision_available():
         raise GifError("Hermes vision is unavailable. Configure a vision-capable model.")
     if not _PREVIEWS.acquire(blocking=False):
         raise GifError("GIF preview capacity reached; try again later.")
@@ -271,7 +277,6 @@ def _comparison_png(panels):
 def inspect_batch(ctx, *, urls, question=None, frames=4, task_id=None, parent_agent=None,
                   max_download_mib=DEFAULT_DOWNLOAD_MIB, cross_enabled=False, cross_providers=()):
     """Prepare at most four candidates in parallel; dispatch vision exactly once."""
-    from tools.vision_tools import check_vision_requirements
     max_bytes = download_limit(max_download_mib)
     if not isinstance(urls, list) or not 1 <= len(urls) <= MAX_BATCH:
         raise GifError("Batch requires 1–4 candidate GIF URLs.")
@@ -285,7 +290,7 @@ def inspect_batch(ctx, *, urls, question=None, frames=4, task_id=None, parent_ag
     if question is not None and (not isinstance(question, str) or not question.strip() or len(question) > 500):
         raise GifError("Question must contain 1–500 characters.")
     _validate_options("sheet", 0, frames, 2)
-    if not shutil.which("gifgrep") or not check_vision_requirements():
+    if not shutil.which("gifgrep") or not _vision_available():
         raise GifError("gifgrep and configured Hermes vision are required.")
     if not _BATCHES.acquire(blocking=False):
         raise GifError("GIF batch capacity reached; try again later.")

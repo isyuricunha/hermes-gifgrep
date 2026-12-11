@@ -43,9 +43,10 @@ def png_fixture(size=(4, 1)):
 def vision_modules(available=True):
     tools = types.ModuleType("tools")
     tools.__path__ = []
-    vision = types.ModuleType("tools.vision_tools")
-    vision.check_vision_requirements = Mock(return_value=available)
-    return {"tools": tools, "tools.vision_tools": vision}
+    registry_module = types.ModuleType("tools.registry")
+    registry_module.registry = Mock()
+    registry_module.registry.get_definitions.return_value = ([{"type": "function", "function": {"name": "vision_analyze"}}] if available else [])
+    return {"tools": tools, "tools.registry": registry_module}
 
 
 class PreviewTest(unittest.TestCase):
@@ -136,6 +137,12 @@ class PreviewTest(unittest.TestCase):
             self.assertEqual(args[0], "vision_analyze")
             self.assertEqual(base64.b64decode(args[1]["image_url"].split(",")[1]), b"png")
             self.assertEqual(ctx.dispatch_tool.call_args.kwargs["task_id"], "test")
+
+    def test_exact_public_vision_availability(self):
+        modules = vision_modules()
+        with patch.dict(sys.modules, modules):
+            self.assertTrue(preview._vision_available())
+            modules["tools.registry"].registry.get_definitions.assert_called_once_with({"vision_analyze"}, quiet=True)
 
     def test_unavailable_vision(self):
         with patch.dict(sys.modules, vision_modules(False)), patch.object(preview.shutil, "which", return_value="/bin/gifgrep"), \
