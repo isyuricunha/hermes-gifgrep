@@ -1,7 +1,7 @@
 ---
 name: gifgrep
 description: Find and share animated reaction GIFs using the native gifgrep tools when requested or when a casual reaction naturally fits.
-version: 1.7.3
+version: 1.7.4
 metadata:
   hermes:
     tags: [gif, media, reactions]
