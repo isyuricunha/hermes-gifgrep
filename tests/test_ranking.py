@@ -27,6 +27,16 @@ class RankingTest(unittest.TestCase):
         self.assertEqual(ranking.relevance("gif", {}), 0)
         self.assertEqual(ranking.relevance("cat", {}), 0)
 
+    def test_common_reaction_inflections(self):
+        for base, inflected in (("wave", "waving"), ("smile", "smiling"), ("hug", "hugging"),
+                                ("cry", "cries"), ("celebrate", "celebrating"), ("run", "running"),
+                                ("dance", "dancing"), ("kiss", "kisses"), ("cry", "cried")):
+            with self.subTest(base=base, inflected=inflected):
+                self.assertEqual(ranking.relevance(base, {"title": inflected}), 100)
+                self.assertEqual(ranking.relevance(inflected, {"title": base}), 100)
+        self.assertEqual(ranking.relevance("rat", {"title": "rate"}), 0)
+        self.assertEqual(ranking.relevance("laugh", {"title": "cry"}), 0)
+
     def test_metadata_sanitization(self):
         key = "private-test-key"
         with patch.dict(os.environ, {"GIPHY_API_KEY": key}):
