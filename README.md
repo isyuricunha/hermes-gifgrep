@@ -153,7 +153,7 @@ Do not bypass provider safeguards or access denials. Obtain any necessary approv
 
 ### Automatic fallback
 
-Automatic searches prefer GIPHY, then KLIPY, then GIFs.so. Only configured credentials or opted-in GIFs.so anonymous access are used. Results come from a single provider in their original order.
+Automatic searches prefer GIPHY, then KLIPY, then GIFs.so. Only configured credentials or opted-in GIFs.so anonymous access are used. Automatic fallback skips CLI-backed providers if gifgrep is unavailable and a REST provider is configured. Explicit provider selection and disabled fallback do not switch providers. Results come from a single provider in their original order.
 
 Fallback occurs on empty usable results, HTTP 429/5xx or recognized transient network errors and timeouts. Authentication, authorization, other HTTP client errors, malformed responses and unknown failures stop sequential search rather than silently switching providers.
 

@@ -117,3 +117,18 @@ class GifsSoTest(unittest.TestCase):
                     client.prepare(URL, "gifs_so", source_url=source)
         with self.assertRaises(client.GifError):
             client.prepare("https://media.giphy.com/a.gif", "giphy", source_url=SOURCE)
+
+    @patch("client.shutil.which", return_value=None)
+    @patch("client._search_gifs_so", return_value=[{"provider": "gifs_so"}])
+    @patch.dict(os.environ, {"GIPHY_API_KEY": "fake-giphy", "GIFS_API_KEY": "fake-rest"})
+    def test_missing_cli_does_not_block_rest_auto(self, rest, which):
+        self.assertEqual(client.search("cat"), [{"provider": "gifs_so"}])
+        rest.assert_called_once_with("cat", 10, anonymous=False)
+        rest.reset_mock()
+        for kwargs in ({"provider": "giphy"}, {"fallback_enabled": False}):
+            with self.assertRaisesRegex(client.GifError, "not installed"):
+                client.search("cat", **kwargs)
+        rest.assert_not_called()
+        groups = client.search("cat", "cross", cross_enabled=True, cross_providers=["giphy", "gifs_so"])["groups"]
+        self.assertEqual([g["status"] for g in groups], ["not_configured", "ok"])
+        rest.assert_called_once()

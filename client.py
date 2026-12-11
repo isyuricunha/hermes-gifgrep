@@ -129,6 +129,12 @@ def search(query, provider=None, limit=None, *, primary_provider="giphy", fallba
                   or (p == "gifs_so" and gifs_so_anonymous)]
     if not configured:
         raise GifError("Configure an approved GIF provider API key in Hermes.")
+    # A missing executable is a local capability issue, not a remote access
+    # failure. REST-only installations must still use their configured backend.
+    if any(p != "gifs_so" for p in configured) and not shutil.which("gifgrep"):
+        configured = [p for p in configured if p == "gifs_so"]
+        if not configured:
+            raise GifError("gifgrep is not installed or is not on PATH.")
     had_unavailable = False
     for candidate in configured:
         try:
@@ -150,6 +156,9 @@ def _cross_search(providers, dispatch, anonymous):
     def run(provider):
         if not provider_key(provider) and not (provider == "gifs_so" and anonymous):
             return {"provider": provider, "status": "not_configured", "results": []}
+        if provider != "gifs_so" and not shutil.which("gifgrep"):
+            return {"provider": provider, "status": "not_configured", "results": [],
+                    "error": "gifgrep is not installed or is not on PATH."}
         try:
             rows = dispatch(provider)
         except ProviderUnavailable as exc:
