@@ -293,7 +293,7 @@ Individual authenticated GIPHY/KLIPY and anonymous GIFs.so searches and Telegram
 
 ### Release verification
 
-The release job validates both manifest versions, the published tag, the Semantic Release Git note and the stable GitHub Release. Run `bash scripts/verify_release.sh` with authenticated Git and GitHub CLI access to verify publication independently. If publication stops after pushing a tag, inspect the existing commit, tag, notes and release before attempting recovery; do not delete published tags or rewrite history. The version-update script checks both manifest versions before writing either file. Release tooling runs on Node 24, with lockfile-based installation and lifecycle scripts disabled; these development dependencies are not part of the installed Python plugin.
+The release job validates both manifest versions, the published tag, the Semantic Release Git note and the stable GitHub Release. Run `bash scripts/verify_release.sh` with authenticated Git and GitHub CLI access to verify publication independently. If publication stops after pushing a tag, inspect the existing commit, tag, notes and release before attempting recovery; do not delete published tags or rewrite history. The version-update script checks both manifest versions before writing either file. Release tooling runs on Node 26 LTS (26.13 or newer), with Semantic Release 26.0.2, with lockfile-based installation and lifecycle scripts disabled; these development dependencies are not part of the installed Python plugin.
 
 ## License
 
