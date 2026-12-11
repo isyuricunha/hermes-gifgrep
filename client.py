@@ -1,5 +1,6 @@
 """Bounded gifgrep adapter. No network or filesystem writes on import."""
 import json
+from http.client import HTTPException, IncompleteRead
 import os
 import re
 import shutil
@@ -11,6 +12,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHand
 from urllib.error import HTTPError, URLError
 import ssl
 import socket
+import time
 
 KEYS = {"giphy": "GIPHY_API_KEY", "klipy": "KLIPY_API_KEY", "gifs_so": "GIFS_API_KEY"}
 DEFAULT_ORDER = tuple(KEYS)
@@ -210,10 +212,7 @@ def _search_provider(binary, query, provider, limit):
         raise GifError("GIF search failed. Check provider credentials, quota and connectivity.")
     if len(result.stdout) > MAX_RESPONSE:
         raise GifError("GIF search response exceeded the size limit.")
-    try:
-        rows = json.loads(result.stdout)
-    except (ValueError, UnicodeError):
-        raise GifError("gifgrep returned invalid JSON.") from None
+    rows = decode_json(result.stdout, "gifgrep")
     if not isinstance(rows, list):
         raise GifError("gifgrep returned an unexpected result format.")
     return _normalize(rows, provider, limit, key)
@@ -265,6 +264,68 @@ class _NoRedirect(HTTPRedirectHandler):
         return None
 
 
+class ReactionNotFound(GifError):
+    """A valid reaction request has no matching result."""
+
+
+def decode_json(raw, provider):
+    try:
+        data = json.loads(raw)
+    except (ValueError, UnicodeError, RecursionError):
+        raise GifError(f"{provider} returned invalid JSON.") from None
+
+    def check_depth(value, depth=0):
+        if isinstance(value, (dict, list)):
+            if depth >= 32:
+                raise GifError(f"{provider} returned excessively nested JSON.")
+            for child in value.values() if isinstance(value, dict) else value:
+                check_depth(child, depth + 1)
+    check_depth(data)
+    return data
+
+
+def request_json(request, *, opener, provider, timeout, max_bytes, not_found=None):
+    """Read bounded JSON without redirects or exposing provider response bodies."""
+    deadline = time.monotonic() + timeout
+    try:
+        with opener.open(request, timeout=timeout) as response:
+            raw = bytearray()
+            # HTTPResponse.read1 returns available bytes instead of waiting for an
+            # entire buffer, so a slow trickle cannot extend the deadline forever.
+            while True:
+                if time.monotonic() > deadline:
+                    raise ProviderUnavailable(f"{provider} response timed out.")
+                chunk = response.read1(min(65536, max_bytes + 1 - len(raw)))
+                if not chunk:
+                    break
+                raw.extend(chunk)
+                if len(raw) > max_bytes:
+                    raise GifError(f"{provider} response exceeded the size limit.")
+            if time.monotonic() > deadline:
+                raise ProviderUnavailable(f"{provider} response timed out.")
+    except GifError:
+        raise
+    except HTTPError as exc:
+        if exc.code == 429 or 500 <= exc.code <= 599:
+            raise ProviderUnavailable(f"{provider} is temporarily unavailable or rate limited.") from None
+        if exc.code == 404 and not_found:
+            raise ReactionNotFound(not_found) from None
+        raise GifError(f"{provider} returned HTTP {exc.code}.") from None
+    except URLError as exc:
+        if isinstance(exc.reason, ssl.SSLError):
+            raise GifError(f"{provider} TLS verification failed.") from None
+        if isinstance(exc.reason, (TimeoutError, ConnectionError, socket.gaierror, IncompleteRead)):
+            raise ProviderUnavailable(f"{provider} network request failed.") from None
+        raise GifError(f"{provider} connection failed.") from None
+    except ssl.SSLError:
+        raise GifError(f"{provider} TLS verification failed.") from None
+    except (TimeoutError, ConnectionError, socket.gaierror, IncompleteRead):
+        raise ProviderUnavailable(f"{provider} network request failed.") from None
+    except (HTTPException, OSError, ValueError):
+        raise GifError(f"{provider} request failed.") from None
+    return decode_json(raw, provider)
+
+
 def _search_gifs_so(query, limit, *, anonymous=False):
     key = provider_key("gifs_so")
     if not key and not anonymous:
@@ -275,30 +336,8 @@ def _search_gifs_so(query, limit, *, anonymous=False):
     request = Request(GIFS_ENDPOINT + "?" + urlencode({"query": query.strip(), "limit": limit}),
                       headers=headers)
     # Fixed HTTPS endpoint, no credential forwarding on redirects, no ambient proxy configuration.
-    opener = build_opener(ProxyHandler({}), _NoRedirect())
-    try:
-        with opener.open(request, timeout=15) as response:
-            raw = response.read(MAX_RESPONSE + 1)
-    except HTTPError as exc:
-        if exc.code == 429 or 500 <= exc.code <= 599:
-            raise ProviderUnavailable("GIFs.so is temporarily unavailable or rate limited.") from None
-        raise GifError(f"GIFs.so returned HTTP {exc.code}; check access and credentials.") from None
-    except (TimeoutError, ConnectionError, socket.gaierror):
-        raise ProviderUnavailable("GIFs.so network request failed.") from None
-    except URLError as exc:
-        if isinstance(exc.reason, ssl.SSLError):
-            raise GifError("GIFs.so TLS verification failed.") from None
-        if isinstance(exc.reason, (TimeoutError, ConnectionError, socket.gaierror)):
-            raise ProviderUnavailable("GIFs.so network request failed.") from None
-        raise GifError("GIFs.so connection failed.") from None
-    except (OSError, ValueError):
-        raise GifError("GIFs.so request failed.") from None
-    if len(raw) > MAX_RESPONSE:
-        raise GifError("GIFs.so response exceeded the size limit.")
-    try:
-        data = json.loads(raw)
-    except (ValueError, UnicodeError):
-        raise GifError("GIFs.so returned invalid JSON.") from None
+    data = request_json(request, opener=build_opener(ProxyHandler({}), _NoRedirect()),
+                        provider="GIFs.so", timeout=15, max_bytes=MAX_RESPONSE)
     if not isinstance(data, dict) or not isinstance(data.get("items"), list):
         raise GifError("GIFs.so returned an unexpected result format.")
     # Sponsor cards are not GIF search results. This integration is a single-reaction

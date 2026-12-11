@@ -1,11 +1,7 @@
 """Bounded, keyless anime reaction adapter for the NEKOSBEST v2 API."""
-import json
-import socket
-import ssl
-from urllib.error import HTTPError, URLError
 from urllib.request import Request, ProxyHandler, build_opener
 
-from .client import GifError, ProviderUnavailable, _NoRedirect, clean_text, media_url
+from .client import GifError, _NoRedirect, clean_text, media_url, request_json, ReactionNotFound
 
 ENDPOINT = "https://nekos.best/api/v2/"
 USER_AGENT = "hermes-gifgrep/1 (https://github.com/isyuricunha/hermes-gifgrep)"
@@ -22,30 +18,11 @@ def reaction(action):
         raise GifError("Select a supported Nekos.best reaction action.")
     request = Request(ENDPOINT + action + "?amount=1",
                       headers={"Accept": "application/json", "User-Agent": USER_AGENT})
-    try:
-        with build_opener(ProxyHandler({}), _NoRedirect()).open(request, timeout=10) as response:
-            raw = response.read(MAX_RESPONSE + 1)
-    except HTTPError as exc:
-        if exc.code == 429 or 500 <= exc.code <= 599:
-            raise ProviderUnavailable("Nekos.best is temporarily unavailable or rate limited.") from None
-        raise GifError(f"Nekos.best returned HTTP {exc.code}.") from None
-    except URLError as exc:
-        if isinstance(exc.reason, ssl.SSLError):
-            raise GifError("Nekos.best TLS verification failed.") from None
-        if isinstance(exc.reason, (TimeoutError, ConnectionError, socket.gaierror)):
-            raise ProviderUnavailable("Nekos.best network request failed.") from None
-        raise GifError("Nekos.best connection failed.") from None
-    except (TimeoutError, ConnectionError, socket.gaierror):
-        raise ProviderUnavailable("Nekos.best network request failed.") from None
-    except (OSError, ValueError):
-        raise GifError("Nekos.best request failed.") from None
-    if len(raw) > MAX_RESPONSE:
-        raise GifError("Nekos.best response exceeded its size limit.")
-    try:
-        data = json.loads(raw)
-    except (ValueError, UnicodeError):
-        raise GifError("Nekos.best returned invalid JSON.") from None
+    data = request_json(request, opener=build_opener(ProxyHandler({}), _NoRedirect()),
+                        provider="Nekos.best", timeout=10, max_bytes=MAX_RESPONSE)
     rows = data.get("results") if isinstance(data, dict) else None
+    if rows == []:
+        raise ReactionNotFound("No Nekos.best reaction available for the requested action.")
     if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
         raise GifError("Nekos.best returned an unexpected reaction format.")
     row = rows[0]
