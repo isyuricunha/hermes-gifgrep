@@ -66,7 +66,7 @@ class PreviewTest(unittest.TestCase):
 
     def test_extract_args_and_cleanup(self):
         with patch.object(preview.shutil, "which", return_value="/bin/gifgrep"), \
-             patch.object(preview.subprocess, "run") as run:
+             patch.object(preview, "run_bounded") as run:
             run.return_value = subprocess.CompletedProcess([], 0, b"\x89PNG\r\n\x1a\n", b"")
             preview.extract_png(gif(), "sheet", frames=2, cols=2)
             args = run.call_args.args[0]

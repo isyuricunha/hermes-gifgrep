@@ -41,7 +41,7 @@ class ClientTest(unittest.TestCase):
 
     @patch("client.shutil.which", return_value="/usr/bin/gifgrep")
     @patch.dict(os.environ, {"KLIPY_API_KEY": "test-key", "OTHER_SECRET": "private"}, clear=True)
-    @patch("client.subprocess.run")
+    @patch("client.run_bounded")
     def test_search(self, run, which):
         run.return_value = subprocess.CompletedProcess([], 0, json.dumps([
             {"url": URL, "title": "test-key\nCat"},
@@ -62,7 +62,7 @@ class ClientTest(unittest.TestCase):
 
     @patch("client.shutil.which", return_value="/usr/bin/gifgrep")
     @patch.dict(os.environ, {"KLIPY_API_KEY": "test-key"}, clear=True)
-    @patch("client.subprocess.run")
+    @patch("client.run_bounded")
     def test_failure_redacts_stderr(self, run, which):
         run.return_value = subprocess.CompletedProcess([], 1, b"", b"test-key")
         with self.assertRaises(client.GifError) as ctx:

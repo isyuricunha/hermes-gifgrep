@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 from urllib.parse import urlsplit, urlencode
@@ -175,6 +176,65 @@ def _cross_search(providers, dispatch, anonymous):
     return {"mode": "cross", "groups": groups}
 
 
+def run_bounded(argv, *, env, timeout, stdout_limit, stderr_limit=65536, cwd=None):
+    """Run the trusted CLI with bounded pipes, not unbounded capture_output."""
+    process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, env=env, cwd=cwd, bufsize=0)
+    outputs = [bytearray(), bytearray()]
+    exceeded = threading.Event()
+    read_failed = threading.Event()
+    deadline = time.monotonic() + timeout
+
+    def stop():
+        if process.poll() is None:
+            try:
+                process.kill()
+            except ProcessLookupError:
+                pass
+
+    def drain(pipe, buffer, cap):
+        try:
+            while True:
+                chunk = pipe.read(min(65536, cap + 1 - len(buffer)))
+                if not chunk:
+                    break
+                if len(buffer) + len(chunk) > cap:
+                    exceeded.set()
+                    stop()
+                    break
+                buffer.extend(chunk)
+        except OSError:
+            read_failed.set()
+            stop()
+
+    readers = [threading.Thread(target=drain, args=(pipe, buffer, cap), daemon=True)
+               for pipe, buffer, cap in zip((process.stdout, process.stderr), outputs,
+                                            (stdout_limit, stderr_limit))]
+    try:
+        for reader in readers:
+            reader.start()
+        process.wait(timeout=max(0, deadline - time.monotonic()))
+        for reader in readers:
+            reader.join(timeout=max(0, deadline - time.monotonic()))
+        if any(reader.is_alive() for reader in readers):
+            raise subprocess.TimeoutExpired(argv, timeout)
+        if exceeded.is_set():
+            raise GifError("gifgrep output exceeded its size limit.")
+        if read_failed.is_set():
+            raise GifError("Could not read gifgrep output.")
+        return subprocess.CompletedProcess(argv, process.returncode, bytes(outputs[0]), bytes(outputs[1]))
+    finally:
+        stop()
+        process.wait()
+        # A killed gifgrep closes both pipes. Bound cleanup even if a child
+        # unexpectedly inherited a pipe; never retain buffers beyond their caps.
+        for reader in readers:
+            if reader.ident is not None:
+                reader.join(timeout=1)
+        process.stdout.close()
+        process.stderr.close()
+
+
 def _search_provider(binary, query, provider, limit):
     key = provider_key(provider)
     if not key:
@@ -185,9 +245,9 @@ def _search_provider(binary, query, provider, limit):
            if k in os.environ}
     env[KEYS[provider]] = key
     try:
-        result = subprocess.run(
+        result = run_bounded(
             [binary, "--source", provider, "--max", str(limit), "--json", "--", query.strip()],
-            env=env, capture_output=True, timeout=20, check=False,
+            env=env, timeout=20, stdout_limit=MAX_RESPONSE,
         )
     except subprocess.TimeoutExpired:
         raise ProviderUnavailable("GIF search timed out.") from None

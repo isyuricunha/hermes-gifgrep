@@ -14,7 +14,7 @@ import tempfile
 import threading
 import time
 
-from .client import GifError, KEYS, media_url, provider_key
+from .client import GifError, KEYS, media_url, provider_key, run_bounded
 
 DEFAULT_DOWNLOAD_MIB = 15
 MAX_DOWNLOAD_MIB = 20  # gifgrep v0.4.6 encoded input cap
@@ -176,8 +176,8 @@ def extract_png(data, mode, *, at=0.0, frames=9, cols=None, max_bytes=MAX_GIF_BY
         env["HOME"] = directory
         env["TMPDIR"] = directory
         try:
-            result = subprocess.run([binary, mode, str(path), *flags, "-o", "-"],
-                                    cwd=directory, env=env, capture_output=True, check=False, timeout=20)
+            result = run_bounded([binary, mode, str(path), *flags, "-o", "-"],
+                                 cwd=directory, env=env, timeout=20, stdout_limit=MAX_PNG_BYTES)
         except (OSError, subprocess.TimeoutExpired):
             raise GifError("GIF frame extraction failed or timed out.") from None
         png = result.stdout

@@ -19,7 +19,7 @@ def failure(message):
 
 @patch("client.shutil.which", return_value="/usr/bin/gifgrep")
 @patch.dict(os.environ, {"GIPHY_API_KEY": "giphy-test-key", "KLIPY_API_KEY": "klipy-test-key"}, clear=True)
-@patch("client.subprocess.run")
+@patch("client.run_bounded")
 class FallbackTest(unittest.TestCase):
     def providers(self, run):
         return [call.args[0][2] for call in run.call_args_list]
