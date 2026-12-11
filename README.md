@@ -31,7 +31,7 @@ Give a personal assistant a more expressive way to respond in casual conversatio
 | Find a chibi laugh GIF and check what actually happens before sending it. | Search, inspect the chosen candidate with a contact sheet, and send the original animation. |
 | What happens in this local animated GIF? | Sample its frames and use Hermes vision to describe the visible reaction. |
 
-Hermes handles delivery to the current conversation. Telegram animation delivery has been tested with GIPHY, KLIPY and GIFs.so. Native delivery with Gifukai and Nekos.best, and Discord delivery, have not yet been verified.
+Hermes handles delivery to the current conversation. Telegram animation delivery has been tested with GIPHY, KLIPY, GIFs.so and Gifukai. Native delivery with Nekos.best and Discord delivery have not yet been verified.
 
 ## Origin and credits
 
@@ -269,7 +269,7 @@ The administrator may configure the input limit without changing code:
 hermes config set plugins.entries.gifgrep.settings.preview_download_mib 15
 ```
 
-The default is 15 MiB; values 1–20 are supported, matching gifgrep's encoded-input ceiling of 20 MiB. The existing dimension, frame and decoded-pixel budgets still apply. This setting controls visual inspection, not search or final GIF delivery.
+The default is 15 MiB; values 1–20 are supported, matching gifgrep's encoded-input ceiling of 20 MiB. The existing dimension, frame and decoded-pixel budgets still apply. This setting controls visual inspection, not search or final GIF delivery. For local files, Hermes resolves the source before the plugin applies its encoded-input limit; the plugin does not replace Hermes’ sandbox and credential-read protection with direct filesystem access.
 
 ## Development and validation
 
@@ -281,7 +281,19 @@ hermes plugins doctor --ci .
 
 The standard-library adapters use bounded responses, timeouts, CDN allowlists and sanitized errors. CI tests Python 3.11–3.14 on Linux AMD64 and Python 3.14 on Linux ARM64, exercises real gifgrep extraction with architecture-matched checksum-verified binaries, and publishes releases via Semantic Release. GitHub Actions are pinned to verified stable release commits.
 
-Individual authenticated GIPHY/KLIPY and anonymous GIFs.so searches and Telegram delivery have been tested. Visual extraction has been tested with synthetic GIFs and real GIFs.so media on Linux ARM64, including Hermes local resolution and native multimodal image preparation. Individual still/sheet and federated search were validated through real Telegram conversations. Batch preparation, concurrent extraction and native multimodal dispatch are tested; batch visual inference through a chat model remains to be verified. Cross-search concurrency, independent failures and routing are tested offline; live federated use remains subject to applicable provider approvals. Discord delivery, provider production approvals and broader GIFs.so source-link compatibility remain unverified.
+For an explicit live metadata check, run:
+
+```bash
+python -B scripts/smoke_public.py
+```
+
+This sends a small number of anonymous/keyless requests to GIFs.so, Gifukai and Nekos.best, validates media URL and Markdown contracts, and checks returned GIFs.so source credits. It uses no operator credentials, downloads no GIFs and calls no models. The script is not executed by CI.
+
+Individual authenticated GIPHY/KLIPY and anonymous GIFs.so searches and Telegram delivery have been tested. Visual extraction has been tested with synthetic GIFs and real GIFs.so media on Linux ARM64, including Hermes local resolution and native multimodal image preparation. Individual still/sheet and federated search were validated through real Telegram conversations. Batch preparation, concurrent extraction and native multimodal dispatch are tested. A synthetic two-candidate vision check through Hermes image preparation and SenseNova Flash Lite correctly selected the blue candidate with a sufficient completion budget; this does not establish accuracy on arbitrary animated GIFs. A separate live tool-selection check selected Gifukai and preserved its delivery Markdown and source attribution. These model tests did not send Telegram messages. Cross-search concurrency, independent failures and routing are tested offline; live federated use remains subject to applicable provider approvals. Original Tenor source links from GIFs.so have been observed and validated. Discord delivery, Nekos.best animation delivery and provider production approvals remain unverified.
+
+### Release verification
+
+The release job validates both manifest versions, the published tag, the Semantic Release Git note and the stable GitHub Release. Run `bash scripts/verify_release.sh` with authenticated Git and GitHub CLI access to verify publication independently. If publication stops after pushing a tag, inspect the existing commit, tag, notes and release before attempting recovery; do not delete published tags or rewrite history. The version-update script checks both manifest versions before writing either file. Release tooling runs on Node 24, with lockfile-based installation and lifecycle scripts disabled; these development dependencies are not part of the installed Python plugin.
 
 ## License
 
