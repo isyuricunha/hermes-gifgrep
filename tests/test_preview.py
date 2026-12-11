@@ -82,6 +82,14 @@ class PreviewTest(unittest.TestCase):
         self.assertFalse(url_safety.create_ssrf_safe_client.call_args.kwargs["follow_redirects"])
         self.assertFalse(url_safety.create_ssrf_safe_client.call_args.kwargs["trust_env"])
 
+    def test_missing_private_safety_helpers_fail_closed(self):
+        modules = {"tools.website_policy": None, "tools.image_source": None, "tools.context": None}
+        with patch.dict(sys.modules, modules):
+            with self.assertRaisesRegex(GifError, "safe media download helpers"):
+                preview._download("https://media.giphy.com/a.gif")
+            with self.assertRaisesRegex(GifError, "safe local media resolver"):
+                preview._local("/tmp/example.gif", None)
+
     def test_input_limits_before_io(self):
         with patch.dict(sys.modules, vision_modules()), patch.object(preview, "_download") as get:
             for kwargs in ({"at": -1}, {"at": float("nan")}, {"at": True}, {"at": 10**1000}, {"question": "x"*501}):

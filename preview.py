@@ -96,8 +96,11 @@ def _provider_for(url):
 def _download(url, max_bytes=MAX_GIF_BYTES):
     # Reuse Hermes' connect-time SSRF protection and website policy; never follow
     # redirects or pass provider credentials, ambient proxies, or cookies.
-    from tools.url_safety import create_ssrf_safe_client
-    from tools.website_policy import check_website_access
+    try:
+        from tools.url_safety import create_ssrf_safe_client
+        from tools.website_policy import check_website_access
+    except ImportError:
+        raise GifError("This Hermes version does not expose the required safe media download helpers.") from None
     _provider_for(url)
     if check_website_access(url):
         raise GifError("GIF URL blocked by Hermes website policy.")
@@ -132,8 +135,11 @@ def _download(url, max_bytes=MAX_GIF_BYTES):
 def _local(path, task_id):
     # Do not read arbitrary host files directly: Hermes resolves local/container
     # media with its existing sandbox boundary and credential-read protection.
-    from tools.context import run_async
-    from tools.image_source import ResolveContext, resolve_image_source
+    try:
+        from tools.context import run_async
+        from tools.image_source import ResolveContext, resolve_image_source
+    except ImportError:
+        raise GifError("This Hermes version does not expose the required safe local media resolver.") from None
     if not isinstance(path, str) or not path or len(path) > 4096 or not path.lower().endswith(".gif"):
         raise GifError("Expected a local .gif path.")
     if "://" in path or path.startswith("data:") or any(ord(c) < 32 for c in path):

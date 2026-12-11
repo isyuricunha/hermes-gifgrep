@@ -31,7 +31,7 @@ Give a personal assistant a more expressive way to respond in casual conversatio
 | Find a chibi laugh GIF and check what actually happens before sending it. | Search, inspect the chosen candidate with a contact sheet, and send the original animation. |
 | What happens in this local animated GIF? | Sample its frames and use Hermes vision to describe the visible reaction. |
 
-Hermes handles delivery to the current conversation. Telegram animation delivery has been tested with GIPHY, KLIPY, GIFs.so and Gifukai. Native delivery with Nekos.best and Discord delivery have not yet been verified.
+Hermes handles delivery to the current conversation. Telegram animation delivery has been tested with GIPHY, KLIPY, GIFs.so and Gifukai. A further isolated Gifukai check used the Hermes 1.0.1 native Markdown extraction and Telegram adapter, with a real Bot API animation acknowledgment and source credit, without a local media download or a second gateway. Native delivery with Nekos.best and Discord delivery have not yet been verified.
 
 ## Origin and credits
 
@@ -249,7 +249,7 @@ Remote GIFs are limited to the supported provider CDNs and downloaded using Herm
 
 Temporary input is removed automatically on completion or error. The preview itself is not saved or rehosted by this plugin; normal Hermes model/history retention still applies. Review the applicable media processing, provider and model terms. A successful preview does not mean the GIF has been delivered to chat.
 
-Compatibility: visual inspection uses Hermes' documented tool dispatcher and SSRF client, and the public registry for vision availability, plus currently internal helpers for media resolution and website policy. Those internal helpers may change in future Hermes releases. Hermes 1.0.0 is the verified baseline; search and preparation do not depend on the preview helpers at import time.
+Compatibility: visual inspection uses Hermes' documented tool dispatcher and SSRF client, and the public registry for vision availability, plus currently internal helpers for media resolution and website policy. Those internal helpers may change in future Hermes releases. If they disappear, preview operations fail closed with an actionable compatibility error; the plugin never substitutes unrestricted file reads or network access. Hermes 1.0.0 is the verified baseline; search and preparation do not depend on the preview helpers at import time.
 
 ### Batch inspection and metadata relevance
 
