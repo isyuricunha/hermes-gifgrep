@@ -349,6 +349,11 @@ def request_json(request, *, opener, provider, timeout, max_bytes, not_found=Non
     deadline = time.monotonic() + timeout
     try:
         with opener.open(request, timeout=timeout) as response:
+            # HTTPResponse.read1() may return EOF without raising IncompleteRead.
+            # Capture the original framing length before it is decremented.
+            length = getattr(response, "length", None)
+            if type(length) is int and length > max_bytes:
+                raise GifError(f"{provider} response exceeded the size limit.")
             raw = bytearray()
             # HTTPResponse.read1 returns available bytes instead of waiting for an
             # entire buffer, so a slow trickle cannot extend the deadline forever.
@@ -363,6 +368,8 @@ def request_json(request, *, opener, provider, timeout, max_bytes, not_found=Non
                     raise GifError(f"{provider} response exceeded the size limit.")
             if time.monotonic() > deadline:
                 raise ProviderUnavailable(f"{provider} response timed out.")
+            if type(length) is int and len(raw) != length:
+                raise ProviderUnavailable(f"{provider} returned an incomplete response.")
     except GifError:
         raise
     except HTTPError as exc:

@@ -2,8 +2,10 @@ import io
 import ssl
 import unittest
 from http.client import IncompleteRead, BadStatusLine
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
 from urllib.error import HTTPError, URLError
-from urllib.request import Request
+from urllib.request import Request, build_opener, ProxyHandler
 from unittest.mock import Mock, patch
 import client
 
@@ -38,6 +40,35 @@ class TransportTest(unittest.TestCase):
                 client.request_json(Request("https://example.test/api"), opener=opener, provider="Test", timeout=10, max_bytes=64)
             self.assertNotIn("private-body", str(err.exception))
             stream.__exit__.assert_called_once()
+
+    def test_real_http_read1_rejects_premature_eof_even_for_valid_json(self):
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                payload = b'{"ok":true}'
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(payload) + (10 if self.path == "/short" else 0)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, *args):
+                pass
+
+        with HTTPServer(("127.0.0.1", 0), Handler) as server:
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                def fetch(path, cap=64):
+                    return client.request_json(Request(f"http://127.0.0.1:{server.server_port}{path}"),
+                                               opener=build_opener(ProxyHandler({})), provider="Fixture",
+                                               timeout=3, max_bytes=cap)
+                self.assertEqual(fetch("/complete"), {"ok": True})
+                with self.assertRaisesRegex(client.ProviderUnavailable, "incomplete"):
+                    fetch("/short")
+                with self.assertRaisesRegex(client.GifError, "size limit"):
+                    fetch("/complete", 5)
+            finally:
+                server.shutdown()
+                thread.join()
 
     def test_slow_response_stops_on_deadline(self):
         with patch.object(client.time, "monotonic", side_effect=[0, 0, 11]):
