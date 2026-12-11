@@ -8,6 +8,7 @@ from .preview import inspect as inspect_gif, inspect_batch, DEFAULT_DOWNLOAD_MIB
 from .ranking import annotate
 from .gifukai import reaction, ACTIONS, PAIRINGS
 from . import nekos_best
+from .attachment import AttachmentRecovery
 
 PROVIDER = {"type": "string", "enum": ["klipy", "giphy", "gifs_so"], "description": "Actual search provider; omit to infer from its validated CDN URL."}
 SEARCH_PROVIDER = {"type": "string", "enum": ["auto", "cross", "klipy", "giphy", "gifs_so"],
@@ -45,6 +46,9 @@ def search_handler(args, *, primary_provider="giphy", fallback_enabled=True,
 
 def prepare_handler(args, *, klipy_message_attribution=False, **kwargs):
     try:
+        args = dict(args)
+        if type(args.pop("attach_to_reply", True)) is not bool:
+            raise GifError("Invalid attach_to_reply flag.")
         return json.dumps({"success": True, **prepare(**args, klipy_message_attribution=klipy_message_attribution)}, ensure_ascii=False)
     except (GifError, TypeError) as exc:
         return json.dumps({"success": False, "error": str(exc) if isinstance(exc, GifError)
@@ -52,6 +56,7 @@ def prepare_handler(args, *, klipy_message_attribution=False, **kwargs):
 
 
 def register(ctx):
+    AttachmentRecovery(ctx).register()
     def configured_search(args, **kwargs):
         return search_handler(args, primary_provider=ctx.get_config("primary_provider", "giphy"),
                               fallback_enabled=ctx.get_config("fallback_enabled", True),
@@ -79,6 +84,7 @@ def register(ctx):
         name="gif_prepare", toolset="gifgrep",
         schema=schema("gif_prepare", "Prepare a selected GIF URL from gif_search with its actual provider for native Markdown delivery. Does not send it. Call before writing any user-visible reply text; emit only the tool call and wait for its result. After all tools finish, compose one final reply with the entire returned Markdown unchanged as the final block. Credits and source URLs are already included in the image caption; do not repeat them in the reply. Do not write anything after it.",
                       {"url": {"type": "string", "maxLength": 4096}, "provider": PROVIDER,
+                       "attach_to_reply": {"type": "boolean", "default": True, "description": "Set false for preparation or diagnostics without automatic attachment."},
                        "source_url": {"type": "string", "maxLength": 400, "description": "For GIFs.so, pass the original source_url from the chosen search result when present."}}, ["url"]),
         handler=configured_prepare, emoji="🎞️")
     def preview_handler(mode):
@@ -131,6 +137,8 @@ def register(ctx):
     def reaction_handler(args, **kwargs):
         try:
             args = dict(args)
+            if type(args.pop("attach_to_reply", True)) is not bool:
+                raise GifError("Invalid attach_to_reply flag.")
             provider = args.pop("provider", None)
             action = args.get("action")
             pairing = args.get("pairing")
@@ -188,6 +196,7 @@ def register(ctx):
         schema=schema("gif_react", "Get one random anime reaction GIF from free keyless Gifukai or Nekos.best by action. Returns ready-to-send Markdown. Call before writing any user-visible reply text; emit only the tool call and wait for its result. After all tools finish, compose one final reply with the entire returned Markdown unchanged as the final block. Credits and source URLs are already included in the image caption; do not repeat them in the reply. Do not write anything after it. Does not send media. Omit provider to prefer enabled Gifukai when it supports the action, otherwise use enabled Nekos.best for supported actions without pairing. Implicit requests may fall back on transient failure or no match when enabled. Explicit provider never falls back.",
                       {"action": {"type": "string", "enum": sorted(set(ACTIONS) | set(nekos_best.ACTIONS))},
                        "provider": {"type": "string", "enum": ["gifukai", "nekos_best"]},
+                       "attach_to_reply": {"type": "boolean", "default": True, "description": "Set false for candidate inspection or diagnostics without automatic attachment."},
                        "pairing": {"type": "string", "enum": list(PAIRINGS),
                                    "description": "Gifukai only: f/m solo; ff/fm/mf/mm actor then recipient."}},
                       ["action"]),

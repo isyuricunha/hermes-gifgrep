@@ -10,6 +10,16 @@ provides_tools:
   - gif_sheet
   - gif_inspect_batch
   - gif_react
+provides_hooks:
+  - pre_llm_call
+  - pre_api_request
+  - post_api_request
+  - api_request_error
+  - post_tool_call
+  - on_interim_message
+  - transform_llm_output
+  - on_session_end
+  - on_session_finalize
 optional_env:
   - name: KLIPY_API_KEY
     description: KLIPY API key (approved integration)
@@ -72,3 +82,7 @@ config_schema:
     type: bool
     default: true
     description: Enable keyless anime reaction lookup through Nekos.best for personal, noncommercial use.
+  auto_attach_enabled:
+    type: bool
+    default: false
+    description: Recover a single omitted prepared GIF in a normal final Telegram reply; opt-in.
