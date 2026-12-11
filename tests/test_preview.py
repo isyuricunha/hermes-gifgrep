@@ -106,6 +106,22 @@ class PreviewTest(unittest.TestCase):
         self.assertEqual(struct.unpack_from(">II", still, 16), (1, 1))
         self.assertEqual(struct.unpack_from(">II", sheet, 16), (4, 1))
 
+    @unittest.skipUnless(shutil.which("gifgrep"), "gifgrep binary not installed")
+    def test_real_cli_two_frames_default_columns_and_tiny_timestamp(self):
+        sheet = preview.extract_png(gif(), "sheet", frames=2)
+        self.assertEqual(struct.unpack_from(">II", sheet, 16), (4, 1))
+        for at in (1e-6, 1e-12):
+            with self.subTest(at=at):
+                still = preview.extract_png(gif(), "still", at=at)
+                self.assertEqual(struct.unpack_from(">II", still, 16), (1, 1))
+
+    def test_sheet_column_default_and_explicit_validation(self):
+        self.assertEqual(preview._validate_options("sheet", 0, 2, None), 2)
+        self.assertEqual(preview._validate_options("sheet", 0, 9, None), 3)
+        for cols in (0, 3, True, "2"):
+            with self.assertRaises(GifError):
+                preview._validate_options("sheet", 0, 2, cols)
+
     def test_registered_preview_handlers(self):
         ctx = Mock()
         plugin.register(ctx)

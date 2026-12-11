@@ -241,7 +241,7 @@ The bundled skill uses visual inspection on request or when a candidate's title 
 {"url":"<GIF URL returned by gif_search>","frames":9,"cols":3,"question":"Is the character laughing or crying?"}
 ```
 
-For `gif_still`, use `at` in seconds (0–300) instead of `frames` and `cols`. The contact sheet uses 9 frames and 3 columns by default, with 2–12 sampled frames and 1–4 columns. The CLI may return fewer distinct frames when the source is short. Sample order is chronological, not a full video analysis.
+For `gif_still`, use `at` in seconds (0–300) instead of `frames` and `cols`. The contact sheet uses 9 frames and up to 3 columns by default (2 columns when only 2 frames are requested), with 2–12 sampled frames and 1–4 columns. Explicit columns cannot exceed frames. The CLI may return fewer distinct frames when the source is short. Sample order is chronological, not a full video analysis.
 
 The implementation delegates to Hermes' existing `vision_analyze` tool through its native plugin dispatch interface. It uses the configured main model's native vision or auxiliary vision model, rather than a separate inference client. Visual calls may consume model tokens or provider quota. The model can infer motion from sampled frames, but cannot see every moment or hear audio.
 

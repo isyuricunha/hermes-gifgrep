@@ -146,14 +146,19 @@ def _validate_options(mode, at, frames, cols):
         raise GifError("Invalid preview mode.")
     if mode == "still" and (type(at) not in (float, int) or not 0 <= at <= 300):
         raise GifError("Timestamp must be between 0 and 300 seconds.")
-    if mode == "sheet" and (type(frames) is not int or not 2 <= frames <= 12
-                            or type(cols) is not int or not 1 <= cols <= min(4, frames)):
-        raise GifError("Sheet requires 2–12 frames and 1–4 columns.")
+    if mode == "sheet":
+        if type(frames) is not int or not 2 <= frames <= 12:
+            raise GifError("Sheet requires 2–12 frames.")
+        if cols is None:
+            cols = min(3, frames)
+        if type(cols) is not int or not 1 <= cols <= min(4, frames):
+            raise GifError("Sheet columns must be between 1 and min(4, frames).")
+    return cols
 
 
-def extract_png(data, mode, *, at=0.0, frames=9, cols=3, max_bytes=MAX_GIF_BYTES):
+def extract_png(data, mode, *, at=0.0, frames=9, cols=None, max_bytes=MAX_GIF_BYTES):
     """Extract a PNG from validated bytes without letting the CLI fetch a URL."""
-    _validate_options(mode, at, frames, cols)
+    cols = _validate_options(mode, at, frames, cols)
     width, height, count = _gif_info(data, max_bytes)
     if mode == "sheet":
         rows = math.ceil(min(frames, count) / cols)
@@ -162,7 +167,7 @@ def extract_png(data, mode, *, at=0.0, frames=9, cols=3, max_bytes=MAX_GIF_BYTES
     binary = shutil.which("gifgrep")
     if not binary:
         raise GifError("Install gifgrep to use frame extraction.")
-    flags = ["--at", f"{at}s"] if mode == "still" else ["--frames", str(frames), "--cols", str(cols), "--padding", "2"]
+    flags = ["--at", f"{at:.9f}s"] if mode == "still" else ["--frames", str(frames), "--cols", str(cols), "--padding", "2"]
     # Input only exists inside the private temporary directory for this call.
     with tempfile.TemporaryDirectory(prefix="hermes-gifgrep-") as directory:
         path = Path(directory) / "input.gif"
@@ -181,14 +186,14 @@ def extract_png(data, mode, *, at=0.0, frames=9, cols=3, max_bytes=MAX_GIF_BYTES
         return png
 
 
-def inspect(ctx, mode, *, url=None, path=None, question=None, at=0.0, frames=9, cols=3, task_id=None, parent_agent=None, max_download_mib=DEFAULT_DOWNLOAD_MIB):
+def inspect(ctx, mode, *, url=None, path=None, question=None, at=0.0, frames=9, cols=None, task_id=None, parent_agent=None, max_download_mib=DEFAULT_DOWNLOAD_MIB):
     from tools.vision_tools import check_vision_requirements
     if (url is None) == (path is None):
         raise GifError("Supply exactly one provider URL or local GIF path.")
     if question is not None and (not isinstance(question, str) or len(question) > 500 or not question.strip()):
         raise GifError("Question must contain 1–500 characters.")
     max_bytes = download_limit(max_download_mib)
-    _validate_options(mode, at, frames, cols)
+    cols = _validate_options(mode, at, frames, cols)
     if not shutil.which("gifgrep"):
         raise GifError("Install gifgrep to use frame extraction.")
     if not check_vision_requirements():

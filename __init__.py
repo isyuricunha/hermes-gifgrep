@@ -113,7 +113,7 @@ def register(ctx):
         schema=schema("gif_sheet", "Inspect a chronological GIF contact sheet with Hermes vision. Supply exactly one URL or local path. Does not send media.",
                       {**source_properties,
                        "frames": {"type": "integer", "minimum": 2, "maximum": 12, "default": 9},
-                       "cols": {"type": "integer", "minimum": 1, "maximum": 4, "default": 3}}, []),
+                       "cols": {"type": "integer", "minimum": 1, "maximum": 4, "description": "Defaults to min(3, frames); cannot exceed frames."}}, []),
         handler=preview_handler("sheet"), check_fn=preview_available, emoji="🎞️")
     ctx.register_tool(
         name="gif_inspect_batch", toolset="gifgrep",
