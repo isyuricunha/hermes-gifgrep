@@ -1,5 +1,5 @@
 name: gifgrep
-version: 1.6.1
+version: 1.7.0
 description: Search, inspect and share reaction GIFs via GIPHY, KLIPY, GIFs.so, Gifukai and Nekos.best.
 author: Ella Mizuki
 provides_tools:
