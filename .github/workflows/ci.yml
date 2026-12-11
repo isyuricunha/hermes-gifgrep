@@ -75,7 +75,8 @@ jobs:
           node --version
           npm --version
           npm ls --depth=0
-      - run: npx --no-install semantic-release
+      - run: npm audit --audit-level=low
+      - run: node scripts/release.mjs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Verify published release consistency
