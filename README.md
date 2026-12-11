@@ -85,6 +85,8 @@ hermes config set plugins.entries.gifgrep.settings.gifukai_enabled false
 
 Gifukai is operated by [lucialv](https://github.com/lucialv); this integration is independently implemented against the public API, not copied from the service's [source repository](https://github.com/lucialv/gifukai-api). Media rights remain with the original owners.
 
+Gifukai may reuse the same media across reactions (for example, a greeting can use an asset stored under the wave category). The adapter verifies the returned action and pairing independently of the CDN storage path, while strictly validating the HTTPS media URL.
+
 ## Keyless anime reactions: Nekos.best
 
 [Nekos.best](https://nekos.best/) provides 59 anime GIF categories without registration, API keys, paid tiers or credits. Select it explicitly with the same native reaction tool:
@@ -93,7 +95,7 @@ Gifukai is operated by [lucialv](https://github.com/lucialv); this integration i
 {"provider":"nekos_best","action":"laugh"}
 ```
 
-The adapter requests one result from the documented v2 API, preserves its original URL and anime metadata, and returns Markdown for native animated delivery. The FAQ does not require a provider branding footer; existing creator/source credits must not be obscured. Pairing filters remain exclusive to Gifukai. Nekos.best is intended for personal, noncommercial use. Read the [provider policy notice below](#third-party-provider-policies), especially the restrictions on downloading and temporary visual inspection.
+The adapter requests one result from the documented v2 API, preserves its original URL and anime metadata, and returns Markdown for native animated delivery. The FAQ does not require a provider branding footer; existing creator/source credits must not be obscured. Pairing filters remain exclusive to Gifukai. When no provider is specified, the tool selects an enabled provider that supports the requested action (preferring Gifukai). Explicit provider selection never falls back. Nekos.best is intended for personal, noncommercial use. Read the [provider policy notice below](#third-party-provider-policies), especially the restrictions on downloading and temporary visual inspection.
 
 Enabled by default. Disable with:
 

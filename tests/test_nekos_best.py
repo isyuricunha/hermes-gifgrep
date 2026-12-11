@@ -59,3 +59,30 @@ class NekosBestTest(unittest.TestCase):
             settings["nekos_best_enabled"] = False
             self.assertFalse(json.loads(handler({"provider": "nekos_best", "action": "laugh"}))["success"])
             react.assert_called_once_with(action="laugh")
+
+    def test_implicit_provider_uses_supported_action(self):
+        ctx = Mock()
+        settings = {}
+        ctx.get_config.side_effect = lambda key, default: settings.get(key, default)
+        plugin.register(ctx)
+        handler = next(c.kwargs["handler"] for c in ctx.register_tool.call_args_list if c.kwargs["name"] == "gif_react")
+        with patch.object(nb, "reaction", return_value={"provider": "nekos_best"}) as neko, patch.object(plugin, "reaction", return_value={"provider": "gifukai"}) as gifu:
+            for action in sorted(set(nb.ACTIONS) - set(plugin.ACTIONS)):
+                self.assertEqual(json.loads(handler({"action": action}))["provider"], "nekos_best")
+            self.assertEqual(json.loads(handler({"action": "hi"}))["provider"], "gifukai")
+            self.assertFalse(json.loads(handler({"action": "baka", "pairing": "f"}))["success"])
+            settings["gifukai_enabled"] = False
+            self.assertEqual(json.loads(handler({"action": "laugh"}))["provider"], "nekos_best")
+            self.assertFalse(json.loads(handler({"action": "hi"}))["success"])
+            self.assertFalse(json.loads(handler({"provider": "gifukai", "action": "laugh"}))["success"])
+            gifu.assert_called_once_with(action="hi")
+
+    def test_explicit_provider_does_not_switch_on_error(self):
+        ctx = Mock()
+        ctx.get_config.side_effect = lambda key, default: default
+        plugin.register(ctx)
+        handler = next(c.kwargs["handler"] for c in ctx.register_tool.call_args_list if c.kwargs["name"] == "gif_react")
+        with patch.object(plugin, "reaction", side_effect=client.GifError("Gifukai returned HTTP 403.")), patch.object(nb, "reaction") as neko:
+            self.assertFalse(json.loads(handler({"provider": "gifukai", "action": "laugh"}))["success"])
+            self.assertFalse(json.loads(handler({"action": "laugh"}))["success"])
+            neko.assert_not_called()

@@ -134,7 +134,17 @@ def register(ctx):
             args = dict(args)
             provider = args.pop("provider", None)
             if provider is None:
-                provider = "gifukai" if ctx.get_config("gifukai_enabled", True) is True else "nekos_best"
+                # Resolve capabilities before requesting anything. Never route an
+                # explicit provider elsewhere or retry an access denial.
+                action = args.get("action")
+                pairing = args.get("pairing")
+                if ctx.get_config("gifukai_enabled", True) is True and action in ACTIONS:
+                    provider = "gifukai"
+                elif (ctx.get_config("nekos_best_enabled", True) is True
+                      and action in nekos_best.ACTIONS and pairing is None):
+                    provider = "nekos_best"
+                else:
+                    raise GifError("No enabled reaction provider supports the requested action/pairing.")
             if provider == "gifukai":
                 if ctx.get_config("gifukai_enabled", True) is not True:
                     raise GifError("Gifukai is disabled.")
@@ -154,7 +164,7 @@ def register(ctx):
 
     ctx.register_tool(
         name="gif_react", toolset="gifgrep",
-        schema=schema("gif_react", "Get one random anime reaction GIF from free keyless Gifukai or Nekos.best by action. Returns ready-to-send Markdown. Does not send media. Omit provider to prefer Gifukai when enabled. Actions are provider-specific.",
+        schema=schema("gif_react", "Get one random anime reaction GIF from free keyless Gifukai or Nekos.best by action. Returns ready-to-send Markdown. Does not send media. Omit provider to prefer enabled Gifukai when it supports the action, otherwise use enabled Nekos.best for supported actions without pairing. Explicit provider never falls back.",
                       {"action": {"type": "string", "enum": sorted(set(ACTIONS) | set(nekos_best.ACTIONS))},
                        "provider": {"type": "string", "enum": ["gifukai", "nekos_best"]},
                        "pairing": {"type": "string", "enum": list(PAIRINGS),

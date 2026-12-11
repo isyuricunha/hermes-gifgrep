@@ -48,11 +48,42 @@ class GifukaiTest(unittest.TestCase):
             build.assert_not_called()
 
     def test_malformed_data(self):
-        for changes in ({"url": "https://evil.example/a.gif"}, {"url": URL.replace("/hug/", "/pat/")},
+        for changes in ({"url": "https://evil.example/a.gif"}, {"url": URL.replace("/hug/", "/../")},
                         {"anime": ""}, {"pairing": "mm"}, {"action": "pat"}, {"content_type": "image/webp"}):
             with patch.object(gifukai, "build_opener", return_value=opener({**ROW, **changes})):
                 with self.assertRaises(client.GifError):
                     gifukai.reaction("hug", "fm")
+
+    def test_shared_assets_for_all_actions(self):
+        # Every action may reuse an asset stored in a different CDN category.
+        for action in gifukai.ACTIONS:
+            for pairing in gifukai.PAIRINGS:
+                folder = "wave" if action != "wave" else "hi"
+                url = URL.replace("/hug/", "/" + folder + "/")
+                row = {**ROW, "action": action, "pairing": pairing, "url": url}
+                with self.subTest(action=action, pairing=pairing):
+                    with patch.object(gifukai, "build_opener", return_value=opener(row)):
+                        result = gifukai.reaction(action, pairing)
+                        self.assertEqual(result["action"], action)
+                        self.assertEqual(result["pairing"], pairing)
+                        self.assertIn(url, result["markdown"])
+                        self.assertEqual(preview._provider_for(url), "gifukai")
+
+    def test_live_hi_wave_regression(self):
+        url = "https://cdn.gifukai.com/wave/fb24c1bf-c87a-4c66-a823-10e59d5f41fe.gif"
+        row = {**ROW, "action": "hi", "pairing": "f", "url": url}
+        with patch.object(gifukai, "build_opener", return_value=opener(row)):
+            self.assertEqual(gifukai.reaction("hi")["url"], url)
+
+    def test_shared_assets_do_not_weaken_url_security(self):
+        for url in (URL.replace("https:", "http:"), URL.replace("cdn.gifukai.com", "cdn.gifukai.com.evil.test"),
+                    URL.replace("cdn.gifukai.com", "cdn.gifukai.com@evil.test"),
+                    URL.replace("cdn.gifukai.com", "cdn.gifukai.com:8443"),
+                    URL.replace("/hug/", "/%2e%2e/"), URL + "?x=1", URL + "#fragment",
+                    URL.replace(".gif", ".webp"), URL.replace("/hug/", "/a/b/")):
+            with self.subTest(url=url), patch.object(gifukai, "build_opener", return_value=opener({**ROW, "url": url})):
+                with self.assertRaisesRegex(client.GifError, "invalid GIF URL"):
+                    gifukai.reaction("hug")
 
     def test_http_errors_no_retry(self):
         for status in (404, 403, 429, 503):

@@ -59,13 +59,19 @@ def reaction(action, pairing=None):
         row = json.loads(raw)
     except (ValueError, UnicodeError):
         raise GifError("Gifukai returned invalid JSON.") from None
-    if (not isinstance(row, dict) or row.get("action") != action
-            or row.get("content_type") != "image/gif"
-            or row.get("pairing") not in PAIRINGS
-            or (pairing is not None and row.get("pairing") != pairing)
-            or not media_url(row.get("url"), "gifukai")
-            or not row["url"].startswith("https://cdn.gifukai.com/" + action + "/")):
-        raise GifError("Gifukai returned an unexpected reaction format.")
+    if not isinstance(row, dict):
+        raise GifError("Gifukai returned an invalid reaction object.")
+    if row.get("action") != action:
+        raise GifError("Gifukai returned a different reaction action.")
+    if row.get("content_type") != "image/gif":
+        raise GifError("Gifukai did not return a GIF.")
+    if row.get("pairing") not in PAIRINGS or (pairing is not None and row.get("pairing") != pairing):
+        raise GifError("Gifukai returned an invalid or mismatched pairing.")
+    # The API action describes the reaction, not the asset's storage directory.
+    # Shared assets can live under a different category (e.g. hi -> wave).
+    # Keep strict HTTPS/CDN/UUID validation without guessing storage mappings.
+    if not media_url(row.get("url"), "gifukai"):
+        raise GifError("Gifukai returned an invalid GIF URL.")
     anime = clean_text(row.get("anime"), 300).strip()
     if not anime:
         raise GifError("Gifukai did not supply the source anime.")
