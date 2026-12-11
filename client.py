@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from urllib.parse import urlsplit, urlencode
 from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
 from urllib.error import HTTPError, URLError
@@ -25,6 +26,22 @@ class GifError(ValueError):
 
 class ProviderUnavailable(GifError):
     """Transient provider failure; safe to try a configured alternative."""
+
+
+def provider_key(provider):
+    """Resolve only this provider's credential in the active Hermes profile."""
+    name = KEYS.get(provider)
+    if name is None:
+        return ""
+    try:
+        from agent.secret_scope import get_secret
+    except ModuleNotFoundError as exc:
+        # The standalone unit tests do not install Hermes. Never fall back on
+        # a broken installed secret resolver or an unscoped multiplexed task.
+        if exc.name not in ("agent", "agent.secret_scope"):
+            raise
+        return os.environ.get(name, "").strip()
+    return (get_secret(name) or "").strip()
 
 
 def media_url(value, provider):
@@ -108,7 +125,7 @@ def search(query, provider=None, limit=None, *, primary_provider="giphy", fallba
     order = [primary_provider]
     if fallback_enabled:
         order.extend(p for p in DEFAULT_ORDER if p != primary_provider)
-    configured = [p for p in order if os.environ.get(KEYS[p], "").strip()
+    configured = [p for p in order if provider_key(p)
                   or (p == "gifs_so" and gifs_so_anonymous)]
     if not configured:
         raise GifError("Configure an approved GIF provider API key in Hermes.")
@@ -131,7 +148,7 @@ def search(query, provider=None, limit=None, *, primary_provider="giphy", fallba
 def _cross_search(providers, dispatch, anonymous):
     """One independent request per opted-in provider; never flatten or rerank."""
     def run(provider):
-        if not os.environ.get(KEYS[provider], "").strip() and not (provider == "gifs_so" and anonymous):
+        if not provider_key(provider) and not (provider == "gifs_so" and anonymous):
             return {"provider": provider, "status": "not_configured", "results": []}
         try:
             rows = dispatch(provider)
@@ -142,12 +159,13 @@ def _cross_search(providers, dispatch, anonymous):
         return {"provider": provider, "status": "ok" if rows else "empty", "results": rows}
     # Executor.map preserves the configured provider order regardless of completion order.
     with ThreadPoolExecutor(max_workers=len(providers), thread_name_prefix="gifgrep-cross") as pool:
-        groups = list(pool.map(run, providers))
+        futures = [pool.submit(copy_context().run, run, provider) for provider in providers]
+        groups = [future.result() for future in futures]
     return {"mode": "cross", "groups": groups}
 
 
 def _search_provider(binary, query, provider, limit):
-    key = os.environ.get(KEYS[provider], "").strip()
+    key = provider_key(provider)
     if not key:
         raise GifError(f"Configure {KEYS[provider]} in Hermes.")
     # Do not pass unrelated credentials, proxy overrides or cache configuration.
@@ -239,7 +257,7 @@ class _NoRedirect(HTTPRedirectHandler):
 
 
 def _search_gifs_so(query, limit, *, anonymous=False):
-    key = os.environ.get(KEYS["gifs_so"], "").strip()
+    key = provider_key("gifs_so")
     if not key and not anonymous:
         raise GifError("Configure GIFS_API_KEY or explicitly enable GIFs.so anonymous access.")
     headers = {"Accept": "application/json", "User-Agent": "hermes-gifgrep/1"}
@@ -286,7 +304,7 @@ def _search_gifs_so(query, limit, *, anonymous=False):
 def prepare(url, provider="klipy", *, source_url=None, klipy_message_attribution=False):
     if provider not in KEYS or not media_url(url, provider):
         raise GifError("Expected an HTTPS GIF URL from the selected search provider's media CDN.")
-    key = os.environ.get(KEYS[provider], "").strip()
+    key = provider_key(provider)
     if key and key in url:
         raise GifError("Unexpected credential in media URL.")
     # KLIPY explicitly makes per-message branding optional. Keep provider identity

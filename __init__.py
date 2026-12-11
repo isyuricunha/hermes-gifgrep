@@ -1,10 +1,9 @@
 """Native Hermes plugin entry point."""
 import json
 from pathlib import Path
-import os
 import shutil
 
-from .client import GifError, search, prepare
+from .client import GifError, search, prepare, provider_key
 from .preview import inspect as inspect_gif, inspect_batch, DEFAULT_DOWNLOAD_MIB
 from .ranking import annotate
 from .gifukai import reaction, ACTIONS, PAIRINGS
@@ -22,9 +21,8 @@ def schema(name, description, properties, required):
 
 
 def available(gifs_so_anonymous=False):
-    return bool(os.environ.get("GIFS_API_KEY", "").strip() or gifs_so_anonymous is True
-                or (shutil.which("gifgrep") and any(os.environ.get(k, "").strip()
-                                                    for k in ("KLIPY_API_KEY", "GIPHY_API_KEY"))))
+    return bool(provider_key("gifs_so") or gifs_so_anonymous is True
+                or (shutil.which("gifgrep") and any(provider_key(p) for p in ("klipy", "giphy"))))
 
 
 def search_handler(args, *, primary_provider="giphy", fallback_enabled=True,

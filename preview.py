@@ -14,7 +14,7 @@ import tempfile
 import threading
 import time
 
-from .client import GifError, KEYS, media_url
+from .client import GifError, KEYS, media_url, provider_key
 
 DEFAULT_DOWNLOAD_MIB = 15
 MAX_DOWNLOAD_MIB = 20  # gifgrep v0.4.6 encoded input cap
@@ -86,7 +86,7 @@ def _gif_info(data, max_bytes=MAX_GIF_BYTES):
 def _provider_for(url):
     for provider in (*KEYS, "gifukai", "nekos_best"):
         if media_url(url, provider):
-            key = os.environ.get(KEYS.get(provider, ""), "").strip()
+            key = provider_key(provider)
             if key and key in url:
                 raise GifError("Unexpected credential in media URL.")
             return provider
