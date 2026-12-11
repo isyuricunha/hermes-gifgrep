@@ -1,6 +1,6 @@
 """Turn-local, opt-in recovery of a single explicitly prepared GIF."""
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import json
 import logging
@@ -9,6 +9,7 @@ from threading import Lock
 from time import monotonic
 
 from .client import ATTRIBUTION, media_url, source_url_valid, delivery_markdown
+from .stale_media import fingerprint, history_snapshot, strip_stale
 
 log = logging.getLogger(__name__)
 MAX_TURNS = 256
@@ -26,6 +27,9 @@ class Turn:
     ambiguous: bool = False
     eligible: bool = False
     final_digest: bytes | None = None
+    historical: set = field(default_factory=set)
+    authorized: set = field(default_factory=set)
+    guard: bool = False
 
 
 def identity(session_id, turn_id):
@@ -82,10 +86,18 @@ class AttachmentRecovery:
     def enabled(self):
         return self.ctx.get_config("auto_attach_enabled", False) is True
 
-    def begin(self, session_id="", turn_id="", platform="", parent_session_id="", **_):
+    def guard_enabled(self):
+        return self.ctx.get_config("stale_gif_guard_enabled", False) is True
+
+    def begin(self, session_id="", turn_id="", platform="", parent_session_id="",
+              conversation_history=None, user_message=None, **_):
         key = identity(session_id, turn_id)
-        if key is None or platform != "telegram" or parent_session_id or not self.enabled():
+        if key is None or platform != "telegram" or parent_session_id:
             return
+        guard = self.guard_enabled()
+        if not guard and not self.enabled():
+            return
+        historical, allowed = history_snapshot(conversation_history, user_message) if guard else (set(), set())
         now = monotonic()
         with self.lock:
             for k in list(self.turns):
@@ -93,7 +105,7 @@ class AttachmentRecovery:
                     self.turns.pop(k)
             while len(self.turns) >= MAX_TURNS:
                 self.turns.popitem(last=False)
-            self.turns[key] = Turn(now)
+            self.turns[key] = Turn(now, historical=historical, authorized=allowed, guard=guard)
 
     def before_api(self, session_id="", turn_id="", **_):
         with self.lock:
@@ -116,6 +128,10 @@ class AttachmentRecovery:
                 return
             turn.final_digest = None
             if selected is None:
+                if isinstance(args, dict) and args.get("attach_to_reply") is False:
+                    opted_out = candidate_from_result(tool_name, result) if status == "ok" else None
+                    if opted_out:
+                        turn.authorized.discard(fingerprint(opted_out[0]))
                 # Do not resurrect an earlier selection after a failed or opted-out call.
                 turn.eligible = False
                 return
@@ -123,6 +139,8 @@ class AttachmentRecovery:
                 turn.ambiguous = True
             turn.candidate = selected
             turn.eligible = True
+            if turn.guard and len(turn.authorized) < 256:
+                turn.authorized.add(fingerprint(selected[0]))
 
     def after_api(self, session_id="", turn_id="", finish_reason=None, assistant_message=None,
                   assistant_tool_call_count=None, **_):
@@ -148,19 +166,26 @@ class AttachmentRecovery:
         key = identity(session_id, turn_id)
         with self.lock:
             turn = self.turns.pop(key, None)
-        if (not turn or not turn.candidate or not turn.eligible or turn.ambiguous or platform != "telegram" or
-                monotonic() - turn.created > TTL or not self.enabled()):
+        if not turn or platform != "telegram" or monotonic() - turn.created > TTL:
             return None
         if not isinstance(response_text, str) or not response_text.strip():
             return None
         if turn.final_digest is None or digest(response_text) != turn.final_digest:
             return None
-        url, markdown = turn.candidate
-        if url in response_text or MEDIA.search(response_text) or SILENCE.fullmatch(response_text):
-            return None
-        # Append only: leave the model's text and existing caption unchanged.
-        log.info("Recovered omitted GIF attachment in final reply")
-        return response_text.rstrip() + "\n\n" + markdown
+        text = response_text
+        if turn.guard and self.guard_enabled():
+            text, removed = strip_stale(text, turn.historical, turn.authorized)
+            if removed:
+                log.info("Suppressed historical GIF attachment without current-turn selection")
+                # The native hook cannot return an empty replacement.
+                if not text and not (turn.candidate and turn.eligible and not turn.ambiguous and self.enabled()):
+                    text = "No new GIF was selected."
+        if (turn.candidate and turn.eligible and not turn.ambiguous and self.enabled()):
+            url, markdown = turn.candidate
+            if url not in text and not MEDIA.search(text) and not SILENCE.fullmatch(text):
+                log.info("Recovered omitted GIF attachment in final reply")
+                text = (text.rstrip() + "\n\n" if text.strip() else "") + markdown
+        return text if text != response_text else None
 
     def end(self, session_id="", turn_id="", **_):
         with self.lock:

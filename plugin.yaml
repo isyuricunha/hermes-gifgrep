@@ -86,3 +86,7 @@ config_schema:
     type: bool
     default: false
     description: Recover a single omitted prepared GIF in a normal final Telegram reply; opt-in.
+  stale_gif_guard_enabled:
+    type: bool
+    default: false
+    description: Suppress previously delivered managed GIF tags unless selected again or explicitly requested in this Telegram turn.

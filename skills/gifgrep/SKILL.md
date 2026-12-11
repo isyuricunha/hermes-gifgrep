@@ -20,6 +20,8 @@ For spontaneous anime reactions (laugh, hug, happy, blush, pat, wink, etc.), pre
 
 When automatic attachment recovery is enabled, a single successfully prepared GIF can be appended by Hermes if you omit its Markdown. Still include the exact Markdown in your final reply. Use `attach_to_reply=false` for tests, candidate inspection, or any preparation not intended for delivery. For multiple distinct candidates, explicitly include only the selected GIF in your reply; the recovery hook will not guess.
 
+**Never copy a GIF tag from an earlier assistant reply or tool result.** If this turn calls for a GIF, select one with the tools in this turn. If replying with text only, omit every GIF tag, even when discussing a previous reaction. Reuse a previously delivered GIF only when the user explicitly asks to resend it (for example, "send the same GIF again" or "manda o mesmo GIF de novo"), or explicitly asks to send its URL again. Preserve the original attribution and URL. Do not resend a GIF merely because the user compliments or discusses it.
+
 ## Search workflow
 
 1. Call gif_search with a short descriptive query, e.g. "cat celebrating", omitting provider to respect the operator's default mode. Pass auto for an explicit sequential search, cross only when requested (requires operator opt-in), or the exact provider if the user selects GIPHY, KLIPY or GIFs.so (gifs_so). The plugin handles routing; do not repeat a failed explicit search on a different provider. Use only generic public search terms.
