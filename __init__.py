@@ -77,7 +77,7 @@ def register(ctx):
         handler=configured_search, check_fn=configured_available, emoji="🎞️")
     ctx.register_tool(
         name="gif_prepare", toolset="gifgrep",
-        schema=schema("gif_prepare", "Prepare a selected GIF URL from gif_search with its actual provider for native Markdown delivery. Does not send it. Finish all conversational text first, then append the entire returned Markdown unchanged as the final block. Do not write anything after it or repeat its credits.",
+        schema=schema("gif_prepare", "Prepare a selected GIF URL from gif_search with its actual provider for native Markdown delivery. Does not send it. Finish all conversational text first, then append the entire returned Markdown unchanged as the final block. Credits and source URLs are already included in the image caption; do not repeat them in the reply. Do not write anything after it.",
                       {"url": {"type": "string", "maxLength": 4096}, "provider": PROVIDER,
                        "source_url": {"type": "string", "maxLength": 400, "description": "For GIFs.so, pass the original source_url from the chosen search result when present."}}, ["url"]),
         handler=configured_prepare, emoji="🎞️")
@@ -185,7 +185,7 @@ def register(ctx):
 
     ctx.register_tool(
         name="gif_react", toolset="gifgrep",
-        schema=schema("gif_react", "Get one random anime reaction GIF from free keyless Gifukai or Nekos.best by action. Returns ready-to-send Markdown. Finish all conversational text first, then append the entire returned Markdown unchanged as the final block. Do not write anything after it or repeat its credits. Does not send media. Omit provider to prefer enabled Gifukai when it supports the action, otherwise use enabled Nekos.best for supported actions without pairing. Implicit requests may fall back on transient failure or no match when enabled. Explicit provider never falls back.",
+        schema=schema("gif_react", "Get one random anime reaction GIF from free keyless Gifukai or Nekos.best by action. Returns ready-to-send Markdown. Finish all conversational text first, then append the entire returned Markdown unchanged as the final block. Credits and source URLs are already included in the image caption; do not repeat them in the reply. Do not write anything after it. Does not send media. Omit provider to prefer enabled Gifukai when it supports the action, otherwise use enabled Nekos.best for supported actions without pairing. Implicit requests may fall back on transient failure or no match when enabled. Explicit provider never falls back.",
                       {"action": {"type": "string", "enum": sorted(set(ACTIONS) | set(nekos_best.ACTIONS))},
                        "provider": {"type": "string", "enum": ["gifukai", "nekos_best"]},
                        "pairing": {"type": "string", "enum": list(PAIRINGS),

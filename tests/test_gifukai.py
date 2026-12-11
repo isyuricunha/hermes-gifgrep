@@ -34,7 +34,7 @@ class GifukaiTest(unittest.TestCase):
             request = build.return_value.open.call_args.args[0]
             self.assertEqual(request.full_url, "https://api.gifukai.com/v1/hug?pairing=fm")
             self.assertNotIn("Authorization", request.headers)
-            self.assertEqual(result["markdown"], f"Anime: Example Anime\n![GIF]({URL})")
+            self.assertEqual(result["markdown"], f"![Anime: Example Anime]({URL})")
             self.assertEqual(result["provider"], "gifukai")
             self.assertEqual(preview._provider_for(URL), "gifukai")
             with self.assertRaises(client.GifError):
@@ -97,8 +97,18 @@ class GifukaiTest(unittest.TestCase):
     def test_attribution_markup_escaped(self):
         with patch.object(gifukai, "build_opener", return_value=opener({**ROW, "anime": "[click](https://bad.test) @everyone"})):
             result = gifukai.reaction("hug")
-        self.assertIn("\\[click\\]", result["attribution"])
+        self.assertIn("［click］", result["attribution"])
         self.assertNotIn("@everyone", result["attribution"])
+
+    def test_caption_delimiters_and_media_directives_are_safe(self):
+        anime = "Anime [S2] <img src=https://evil.test/x.gif> MEDIA:/private.txt @everyone"
+        with patch.object(gifukai, "build_opener", return_value=opener({**ROW, "anime": anime})):
+            result = gifukai.reaction("hug")
+        self.assertEqual(result["source_anime"], anime)
+        self.assertIn("［S2］", result["attribution"])
+        for forbidden in ("<img", "MEDIA:", "https:", "@everyone", "]", "["):
+            self.assertNotIn(forbidden, result["attribution"])
+        self.assertEqual(result["markdown"], f"![{result['attribution']}]({URL})")
 
     def test_native_registration_and_disable(self):
         ctx = Mock()

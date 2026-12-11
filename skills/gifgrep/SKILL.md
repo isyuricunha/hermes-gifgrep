@@ -16,7 +16,7 @@ For spontaneous anime reactions (laugh, hug, happy, blush, pat, wink, etc.), pre
 
 ## Final reply layout (all providers)
 
-Finish the entire conversational reply first, including questions and closing remarks. Then append the returned `markdown` unchanged as one final block, separated from the reply by a blank line. Its nonempty attribution and source links are already placed immediately before the image tag. Do not insert conversational text between these lines, repeat credits, or add anything after the block. The gateway extracts the image tag and delivers the animation after the text. This rule applies equally to gif_react and gif_prepare. If there is no conversational text, use the returned block alone. If attribution is empty, do not invent a credit. Never alter the media URL.
+Finish the entire conversational reply first, including questions and closing remarks. Then append the returned `markdown` unchanged as one final block, separated from the reply by a blank line. The image tag already contains the required attribution and any validated source URL as its alt text, which Hermes uses as the native media caption. Do not extract the credit into the conversational text, repeat credits, or add anything after the block. Empty alt text is intentional; do not replace it with GIF. The gateway extracts the image tag and delivers the animation after the text. This rule applies equally to gif_react and gif_prepare. If there is no conversational text, use the returned block alone. If attribution is empty, do not invent a credit. Never alter the media URL.
 
 ## Search workflow
 

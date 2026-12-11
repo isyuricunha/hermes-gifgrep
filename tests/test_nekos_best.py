@@ -18,7 +18,7 @@ class NekosBestTest(unittest.TestCase):
             req = build.return_value.open.call_args.args[0]
             self.assertEqual(req.full_url, nb.ENDPOINT + "laugh?amount=1")
             self.assertNotIn("Authorization", req.headers)
-            self.assertEqual(result["markdown"], f"![GIF]({URL})")
+            self.assertEqual(result["markdown"], f"![]({URL})")
             self.assertEqual(result["source_anime"], "Zombie Land Saga")
             self.assertEqual(result["width"], 540)
             self.assertEqual(preview._provider_for(URL), "nekos_best")

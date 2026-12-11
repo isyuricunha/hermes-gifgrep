@@ -105,7 +105,7 @@ class GifsSoTest(unittest.TestCase):
         self.assertEqual(row["source_url"], source)
         result = client.prepare(row["url"], row["provider"], source_url=row["source_url"])
         self.assertEqual(result["source_url"], source)
-        self.assertEqual(result["markdown"], f"Powered by GIFs.so\n[Source]({source})\n![GIF]({row['url']})")
+        self.assertEqual(result["markdown"], f"![Powered by GIFs.so | Source: {source}]({row['url']})")
 
     def test_source_url_rejects_injection_and_arbitrary_hosts(self):
         for source in ("https://tenor.com.evil.test/view/cat", "https://tenor.com@evil.test/view/cat",

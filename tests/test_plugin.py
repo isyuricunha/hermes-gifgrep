@@ -45,7 +45,7 @@ class PluginTest(unittest.TestCase):
             self.assertIn("as the final block", description)
             self.assertIn("Do not write anything after it", description)
         skill = (ROOT / "skills/gifgrep/SKILL.md").read_text()
-        self.assertIn("Do not insert conversational text between these lines", skill)
+        self.assertIn("Do not extract the credit into the conversational text", skill)
         self.assertIn("This rule applies equally to gif_react and gif_prepare", skill)
 
     def test_safe_errors(self):
@@ -79,7 +79,7 @@ class PluginTest(unittest.TestCase):
         args = {"url": url, "provider": "klipy"}
         result = json.loads(handler(args))
         self.assertTrue(result["success"])
-        self.assertEqual(result["markdown"], f"![GIF]({url})")
+        self.assertEqual(result["markdown"], f"![]({url})")
         settings["klipy_message_attribution"] = True
         self.assertIn("Powered by KLIPY", json.loads(handler(args))["markdown"])
         settings["klipy_message_attribution"] = "false"

@@ -1,7 +1,7 @@
 """Bounded, keyless anime reaction adapter for the NEKOSBEST v2 API."""
 from urllib.request import Request, ProxyHandler, build_opener
 
-from .client import GifError, _NoRedirect, clean_text, media_url, request_json, ReactionNotFound
+from .client import GifError, _NoRedirect, clean_text, media_url, request_json, ReactionNotFound, delivery_markdown
 
 ENDPOINT = "https://nekos.best/api/v2/"
 USER_AGENT = "hermes-gifgrep/1 (https://github.com/isyuricunha/hermes-gifgrep)"
@@ -31,7 +31,7 @@ def reaction(action):
         raise GifError("Nekos.best returned an invalid GIF URL.")
     result = {"provider": "nekos_best", "action": action, "url": url,
               "source_anime": clean_text(row.get("anime_name"), 300),
-              "attribution": "", "markdown": f"![GIF]({url})"}
+              "attribution": "", "markdown": delivery_markdown(url)}
     dimensions = row.get("dimensions")
     if isinstance(dimensions, dict):
         for key in ("width", "height"):

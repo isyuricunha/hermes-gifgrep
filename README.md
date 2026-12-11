@@ -223,7 +223,7 @@ Search and preparation do not download, proxy, rehost, cache or directly send me
 
 ### Provider attribution
 
-Complete the conversational reply (including any follow-up questions) before appending the tool's entire returned Markdown block. Its order is attribution, optional source link, then the GIF image tag. Do not append further conversational text or duplicate credits. The gateway delivers the animation after the text. This applies to both search and reaction results; attribution-free results remain image-only.
+Complete the conversational reply (including any follow-up questions) before appending the tool's entire returned Markdown block. The image tag carries attribution and any validated source URL as plain caption text in its alt field. Hermes forwards this field to the native media caption on Telegram. Do not append further conversational text or duplicate credits. The gateway delivers the animation after the text. Attribution-free results use empty alt text, avoiding a redundant GIF label. The source URL remains unchanged and visible in the caption; rendering and link behavior depend on the platform. Other platforms may render captions differently.
 
 This integration uses [KLIPY](https://klipy.com/), [GIPHY](https://giphy.com/) and [GIFs.so](https://gifs.so/).
 

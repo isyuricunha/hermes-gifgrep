@@ -416,6 +416,21 @@ def _search_gifs_so(query, limit, *, anonymous=False):
             for row in data["items"][:limit] if isinstance(row, dict)]
     return _normalize(rows, "gifs_so", limit, key)
 
+def delivery_markdown(url, attribution="", source_url=None):
+    """Render the validated delivery data as one native image/caption block.
+
+    Hermes extracts the alt text literally, rather than parsing Markdown inside
+    it. Keep the validated source URL as plain text, not a nested Markdown link.
+    Empty alt text deliberately produces no redundant Telegram caption.
+    """
+    caption = attribution
+    if source_url:
+        caption += (" | " if caption else "") + "Source: " + source_url
+    if len(caption.encode("utf-16-le")) // 2 > 1024 or any(c in caption for c in "[]<>\n\r"):
+        raise GifError("Invalid GIF delivery caption.")
+    return f"![{caption}]({url})"
+
+
 def prepare(url, provider=None, *, source_url=None, klipy_message_attribution=False):
     if provider is None:
         # The three search CDNs are disjoint. Avoid a misleading KLIPY
@@ -431,13 +446,10 @@ def prepare(url, provider=None, *, source_url=None, klipy_message_attribution=Fa
     if type(klipy_message_attribution) is not bool:
         raise GifError("Invalid KLIPY message attribution setting.")
     attribution = "" if provider == "klipy" and not klipy_message_attribution else ATTRIBUTION[provider]
-    image = f"![GIF]({url})"
-    footer = [attribution] if attribution else []
     result = {"provider": provider, "url": url, "attribution": attribution}
     if source_url is not None:
         if provider != "gifs_so" or not source_url_valid(source_url) or (key and key in source_url):
             raise GifError("Expected a recognized GIFs.so source URL.")
         result["source_url"] = source_url
-        footer.append("[Source](" + source_url + ")")
-    result["markdown"] = "\n".join([*footer, image])
+    result["markdown"] = delivery_markdown(url, attribution, source_url)
     return result

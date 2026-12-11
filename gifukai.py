@@ -1,8 +1,9 @@
 """Single random anime reaction through Gifukai's public v1 API."""
+import re
 from urllib.parse import urlencode
 from urllib.request import Request, ProxyHandler, build_opener
 
-from .client import GifError, _NoRedirect, clean_text, media_url, request_json
+from .client import GifError, _NoRedirect, clean_text, media_url, request_json, delivery_markdown
 
 ENDPOINT = "https://api.gifukai.com/v1/"
 # Canonical actions verified against /v1/actions; no arbitrary URL segments.
@@ -49,15 +50,16 @@ def reaction(action, pairing=None):
     anime = clean_text(row.get("anime"), 300).strip()
     if not anime:
         raise GifError("Gifukai did not supply the source anime.")
-    # Preserve the anime credit, but prevent markup, link and mention injection.
-    # Backslash escapes are valid in Markdown; neutralize mentions separately.
-    escaped = "".join("\\" + c if c in "\\`*_{}[]()<>#+-.!|~" else c for c in anime)
-    escaped = escaped.replace("@", "@\u200b")
+    # Hermes reads alt text literally, including backslashes. Its image regex
+    # cannot escape a closing bracket; use visibly equivalent fullwidth
+    # delimiters and neutralize untrusted mentions and delivery directives.
+    caption_title = anime.translate(str.maketrans({"[": "［", "]": "］", "<": "＜", ">": "＞", "@": "@\u200b"}))
+    caption_title = re.sub(r"(?i)(media|https?):", r"\1：", caption_title)
     media = row["url"]
-    attribution = "Anime: " + escaped
+    attribution = "Anime: " + caption_title
     result = {"provider": "gifukai", "action": action, "pairing": row["pairing"],
               "source_anime": anime, "url": media, "attribution": attribution,
-              "markdown": f"{attribution}\n![GIF]({media})"}
+              "markdown": delivery_markdown(media, attribution)}
     size = row.get("size_bytes")
     if type(size) is int and size > 0:
         result["size_bytes"] = size
