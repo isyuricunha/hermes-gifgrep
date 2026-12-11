@@ -156,13 +156,33 @@ def _validate_options(mode, at, frames, cols):
     return cols
 
 
+def _validate_png(png, max_width, max_height):
+    """Check the CLI result before vision or Pillow can decode it."""
+    if len(png) < 33 or len(png) > MAX_PNG_BYTES or png[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR":
+        raise GifError("GIF extraction produced an invalid or oversized PNG.")
+    width, height = struct.unpack_from(">II", png, 16)
+    if not 1 <= width <= max_width or not 1 <= height <= max_height or width * height > MAX_SHEET_PIXELS:
+        raise GifError("GIF extraction exceeded the expected image dimensions.")
+    from PIL import Image
+    try:
+        with Image.open(BytesIO(png), formats=["PNG"]) as image:
+            image.verify()
+        with Image.open(BytesIO(png), formats=["PNG"]) as image:
+            image.load()
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        raise GifError("GIF extraction produced a damaged PNG.") from None
+
+
 def extract_png(data, mode, *, at=0.0, frames=9, cols=None, max_bytes=MAX_GIF_BYTES):
     """Extract a PNG from validated bytes without letting the CLI fetch a URL."""
     cols = _validate_options(mode, at, frames, cols)
     width, height, count = _gif_info(data, max_bytes)
+    max_width, max_height = width, height
     if mode == "sheet":
         rows = math.ceil(min(frames, count) / cols)
-        if (width * cols + 2 * (cols - 1)) * (height * rows + 2 * (rows - 1)) > MAX_SHEET_PIXELS:
+        max_width = width * cols + 2 * (cols - 1)
+        max_height = height * rows + 2 * (rows - 1)
+        if max_width * max_height > MAX_SHEET_PIXELS:
             raise GifError("Sheet exceeds the preview pixel budget; request fewer frames.")
     binary = shutil.which("gifgrep")
     if not binary:
@@ -181,8 +201,9 @@ def extract_png(data, mode, *, at=0.0, frames=9, cols=None, max_bytes=MAX_GIF_BY
         except (OSError, subprocess.TimeoutExpired):
             raise GifError("GIF frame extraction failed or timed out.") from None
         png = result.stdout
-        if result.returncode or not png.startswith(b"\x89PNG\r\n\x1a\n") or len(png) > MAX_PNG_BYTES:
-            raise GifError("GIF extraction failed or produced an oversized image.")
+        if result.returncode:
+            raise GifError("GIF frame extraction failed.")
+        _validate_png(png, max_width, max_height)
         return png
 
 

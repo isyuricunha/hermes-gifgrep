@@ -1,6 +1,8 @@
 """Synthetic GIFs, no provider credentials or external model calls."""
 import base64
 import importlib.util
+from io import BytesIO
+from PIL import Image
 import os
 from pathlib import Path
 import shutil
@@ -29,6 +31,13 @@ def gif(count=2, width=1, height=1):
                       b"\x02\x02" + (b"\x44\x01" if i % 2 == 0 else b"\x4c\x01") + b"\x00"
                       for i in range(count))
     return header + frames + b"\x3b"
+
+
+def png_fixture(size=(4, 1)):
+    buffer = BytesIO()
+    with Image.new("RGB", size, "red") as image:
+        image.save(buffer, format="PNG")
+    return buffer.getvalue()
 
 
 def vision_modules(available=True):
@@ -67,7 +76,7 @@ class PreviewTest(unittest.TestCase):
     def test_extract_args_and_cleanup(self):
         with patch.object(preview.shutil, "which", return_value="/bin/gifgrep"), \
              patch.object(preview, "run_bounded") as run:
-            run.return_value = subprocess.CompletedProcess([], 0, b"\x89PNG\r\n\x1a\n", b"")
+            run.return_value = subprocess.CompletedProcess([], 0, png_fixture(), b"")
             preview.extract_png(gif(), "sheet", frames=2, cols=2)
             args = run.call_args.args[0]
             self.assertEqual(args[1], "sheet")
@@ -79,6 +88,17 @@ class PreviewTest(unittest.TestCase):
             with self.assertRaises(GifError):
                 preview.extract_png(gif(), "still")
             self.assertFalse(Path(run.call_args.args[0][2]).exists())
+
+    def test_cli_rejects_corrupt_and_unexpected_png(self):
+        valid = png_fixture()
+        with patch.object(preview.shutil, "which", return_value="/bin/gifgrep"), patch.object(preview, "run_bounded") as run:
+            for invalid in (valid[:8], valid[:40], png_fixture((5, 1)), png_fixture((1, 2))):
+                with self.subTest(size=len(invalid)):
+                    run.return_value = subprocess.CompletedProcess([], 0, invalid, b"")
+                    with self.assertRaises(GifError):
+                        preview.extract_png(gif(), "sheet", frames=2, cols=2)
+            run.return_value = subprocess.CompletedProcess([], 0, valid, b"")
+            self.assertEqual(preview.extract_png(gif(), "sheet", frames=2, cols=2), valid)
 
     def test_native_vision_dispatch(self):
         with patch.dict(sys.modules, vision_modules()), patch.object(preview.shutil, "which", return_value="/bin/gifgrep"), \
