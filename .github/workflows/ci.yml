@@ -73,3 +73,7 @@ jobs:
       - run: npx --no-install semantic-release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify published release consistency
+        run: bash scripts/verify_release.sh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
