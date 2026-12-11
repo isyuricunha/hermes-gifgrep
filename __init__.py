@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import shutil
 
-from .client import GifError, search, prepare, provider_key
+from .client import GifError, ProviderUnavailable, ReactionNotFound, search, prepare, provider_key
 from .preview import inspect as inspect_gif, inspect_batch, DEFAULT_DOWNLOAD_MIB
 from .ranking import annotate
 from .gifukai import reaction, ACTIONS, PAIRINGS
@@ -132,38 +132,60 @@ def register(ctx):
         try:
             args = dict(args)
             provider = args.pop("provider", None)
+            action = args.get("action")
+            pairing = args.get("pairing")
+            gifukai_enabled = ctx.get_config("gifukai_enabled", True) is True
+            nekos_enabled = ctx.get_config("nekos_best_enabled", True) is True
             if provider is None:
-                # Resolve capabilities before requesting anything. Never route an
-                # explicit provider elsewhere or retry an access denial.
-                action = args.get("action")
-                pairing = args.get("pairing")
-                if ctx.get_config("gifukai_enabled", True) is True and action in ACTIONS:
-                    provider = "gifukai"
-                elif (ctx.get_config("nekos_best_enabled", True) is True
-                      and action in nekos_best.ACTIONS and pairing is None):
-                    provider = "nekos_best"
-                else:
+                fallback = ctx.get_config("fallback_enabled", True)
+                if type(fallback) is not bool:
+                    raise GifError("Invalid GIF fallback setting.")
+                candidates = []
+                if gifukai_enabled and action in ACTIONS:
+                    candidates.append("gifukai")
+                if nekos_enabled and action in nekos_best.ACTIONS and pairing is None:
+                    candidates.append("nekos_best")
+                if not candidates:
                     raise GifError("No enabled reaction provider supports the requested action/pairing.")
-            if provider == "gifukai":
-                if ctx.get_config("gifukai_enabled", True) is not True:
-                    raise GifError("Gifukai is disabled.")
-                result = reaction(**args)
-            elif provider == "nekos_best":
-                if ctx.get_config("nekos_best_enabled", True) is not True:
-                    raise GifError("Nekos.best is disabled.")
-                if args.pop("pairing", None) is not None:
-                    raise GifError("Nekos.best does not support character pairing; use Gifukai.")
-                result = nekos_best.reaction(**args)
+                if not fallback:
+                    candidates = candidates[:1]
+            elif provider in ("gifukai", "nekos_best"):
+                candidates = [provider]
             else:
                 raise GifError("Select gifukai or nekos_best.")
-            return json.dumps({"success": True, **result}, ensure_ascii=False)
+            attempts = []
+            for candidate in candidates:
+                try:
+                    if candidate == "gifukai":
+                        if not gifukai_enabled:
+                            raise GifError("Gifukai is disabled.")
+                        result = reaction(**args)
+                    else:
+                        if not nekos_enabled:
+                            raise GifError("Nekos.best is disabled.")
+                        if pairing is not None:
+                            raise GifError("Nekos.best does not support character pairing; use Gifukai.")
+                        result = nekos_best.reaction(**{k: v for k, v in args.items() if k != "pairing"})
+                except (ProviderUnavailable, ReactionNotFound) as exc:
+                    attempts.append({"provider": candidate, "error": str(exc)})
+                    if len(attempts) == len(candidates):
+                        if len(attempts) == 1:
+                            raise
+                        return json.dumps({"success": False, "error": "No compatible reaction provider returned a GIF.",
+                                           "attempts": attempts}, ensure_ascii=False)
+                    continue
+                # Do not mask authorization, malformed data, or other hard errors.
+                response = {"success": True, **result}
+                if attempts:
+                    response["fallback_from"] = attempts
+                return json.dumps(response, ensure_ascii=False)
         except (GifError, TypeError, ValueError) as exc:
             return json.dumps({"success": False, "error": str(exc) if isinstance(exc, GifError)
                                else "Invalid anime reaction arguments."})
 
     ctx.register_tool(
         name="gif_react", toolset="gifgrep",
-        schema=schema("gif_react", "Get one random anime reaction GIF from free keyless Gifukai or Nekos.best by action. Returns ready-to-send Markdown. Does not send media. Omit provider to prefer enabled Gifukai when it supports the action, otherwise use enabled Nekos.best for supported actions without pairing. Explicit provider never falls back.",
+        schema=schema("gif_react", "Get one random anime reaction GIF from free keyless Gifukai or Nekos.best by action. Returns ready-to-send Markdown. Does not send media. Omit provider to prefer enabled Gifukai when it supports the action, otherwise use enabled Nekos.best for supported actions without pairing. Implicit requests may fall back on transient failure or no match when enabled. Explicit provider never falls back.",
                       {"action": {"type": "string", "enum": sorted(set(ACTIONS) | set(nekos_best.ACTIONS))},
                        "provider": {"type": "string", "enum": ["gifukai", "nekos_best"]},
                        "pairing": {"type": "string", "enum": list(PAIRINGS),

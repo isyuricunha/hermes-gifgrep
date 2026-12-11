@@ -95,7 +95,7 @@ Gifukai may reuse the same media across reactions (for example, a greeting can u
 {"provider":"nekos_best","action":"laugh"}
 ```
 
-The adapter requests one result from the documented v2 API, preserves its original URL and anime metadata, and returns Markdown for native animated delivery. The FAQ does not require a provider branding footer; existing creator/source credits must not be obscured. Pairing filters remain exclusive to Gifukai. When no provider is specified, the tool selects an enabled provider that supports the requested action (preferring Gifukai). Explicit provider selection never falls back. Nekos.best is intended for personal, noncommercial use. Read the [provider policy notice below](#third-party-provider-policies), especially the restrictions on downloading and temporary visual inspection.
+The adapter requests one result from the documented v2 API, preserves its original URL and anime metadata, and returns Markdown for native animated delivery. The FAQ does not require a provider branding footer; existing creator/source credits must not be obscured. Pairing filters remain exclusive to Gifukai. When no provider is specified, the tool selects an enabled provider that supports the requested action (preferring Gifukai). For implicit reactions, `fallback_enabled` also permits one attempt with another compatible enabled reaction provider after a transient failure or no match. Pairing is never discarded; explicit provider selection, access errors and malformed responses never fall back. Nekos.best is intended for personal, noncommercial use. Read the [provider policy notice below](#third-party-provider-policies), especially the restrictions on downloading and temporary visual inspection.
 
 Enabled by default. Disable with:
 

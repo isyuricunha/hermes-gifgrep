@@ -86,3 +86,37 @@ class NekosBestTest(unittest.TestCase):
             self.assertFalse(json.loads(handler({"provider": "gifukai", "action": "laugh"}))["success"])
             self.assertFalse(json.loads(handler({"action": "laugh"}))["success"])
             neko.assert_not_called()
+
+    def test_implicit_reaction_fallback_is_bounded_and_preserves_pairing(self):
+        ctx = Mock()
+        settings = {}
+        ctx.get_config.side_effect = lambda key, default: settings.get(key, default)
+        plugin.register(ctx)
+        handler = next(c.kwargs["handler"] for c in ctx.register_tool.call_args_list if c.kwargs["name"] == "gif_react")
+        for error in (client.ProviderUnavailable("temporary"), client.ReactionNotFound("no match")):
+            with patch.object(plugin, "reaction", side_effect=error) as gifu, patch.object(nb, "reaction", return_value={"provider": "nekos_best"}) as neko:
+                result = json.loads(handler({"action": "laugh"}))
+                self.assertTrue(result["success"])
+                self.assertEqual(result["provider"], "nekos_best")
+                self.assertEqual(result["fallback_from"][0]["provider"], "gifukai")
+                gifu.assert_called_once_with(action="laugh")
+                neko.assert_called_once_with(action="laugh")
+                for args in ({"action": "laugh", "provider": "gifukai"}, {"action": "laugh", "pairing": "f"}):
+                    self.assertFalse(json.loads(handler(args))["success"])
+                self.assertEqual(neko.call_count, 1)
+                settings["fallback_enabled"] = False
+                self.assertFalse(json.loads(handler({"action": "laugh"}))["success"])
+                self.assertEqual(neko.call_count, 1)
+                settings.clear()
+
+    def test_both_reaction_providers_unavailable(self):
+        ctx = Mock()
+        ctx.get_config.side_effect = lambda key, default: default
+        plugin.register(ctx)
+        handler = next(c.kwargs["handler"] for c in ctx.register_tool.call_args_list if c.kwargs["name"] == "gif_react")
+        with patch.object(plugin, "reaction", side_effect=client.ProviderUnavailable("temporary")) as gifu, patch.object(nb, "reaction", side_effect=client.ReactionNotFound("empty")) as neko:
+            result = json.loads(handler({"action": "laugh"}))
+            self.assertFalse(result["success"])
+            self.assertEqual([a["provider"] for a in result["attempts"]], ["gifukai", "nekos_best"])
+            gifu.assert_called_once()
+            neko.assert_called_once()

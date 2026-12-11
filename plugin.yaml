@@ -30,7 +30,7 @@ config_schema:
   fallback_enabled:
     type: bool
     default: true
-    description: Allow automatic searches to try the remaining configured approved providers.
+    description: Allow automatic searches and compatible implicit reactions to try the remaining configured approved providers.
   default_limit:
     type: int
     default: 10
