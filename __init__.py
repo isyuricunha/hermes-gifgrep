@@ -80,7 +80,8 @@ def register(ctx):
     ctx.register_tool(
         name="gif_prepare", toolset="gifgrep",
         schema=schema("gif_prepare", "Prepare a selected GIF URL from gif_search with its actual provider for native Markdown delivery. Does not send it.",
-                      {"url": {"type": "string", "maxLength": 4096}, "provider": PROVIDER}, ["url"]),
+                      {"url": {"type": "string", "maxLength": 4096}, "provider": PROVIDER,
+                       "source_url": {"type": "string", "maxLength": 400, "description": "For GIFs.so, pass the original source_url from the chosen search result when present."}}, ["url"]),
         handler=configured_prepare, check_fn=configured_available, emoji="🎞️")
     def preview_handler(mode):
         def handler(args, task_id=None, parent_agent=None, **kwargs):

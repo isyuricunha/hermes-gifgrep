@@ -96,3 +96,24 @@ class GifsSoTest(unittest.TestCase):
                        {"limit": 51}, {"default_limit": 51}, {"max_results": True}):
             with self.assertRaises(client.GifError):
                 client.search("cat", "gifs_so", gifs_so_anonymous=True, **kwargs)
+
+    @patch("client.build_opener")
+    def test_original_source_credit_survives_search_and_prepare(self, build):
+        source = "https://tenor.com/view/cat-insult-gif-14907073188805141121"
+        build.return_value = response([{**ITEM, "sourceUrl": source}])
+        row = client.search("cat", "gifs_so", gifs_so_anonymous=True)[0]
+        self.assertEqual(row["source_url"], source)
+        result = client.prepare(row["url"], row["provider"], source_url=row["source_url"])
+        self.assertEqual(result["source_url"], source)
+        self.assertIn("[Source](" + source + ")", result["markdown"])
+
+    def test_source_url_rejects_injection_and_arbitrary_hosts(self):
+        for source in ("https://tenor.com.evil.test/view/cat", "https://tenor.com@evil.test/view/cat",
+                       "https://tenor.com/view/cat?redirect=bad", "https://tenor.com/view/../cat",
+                       "https://gifs.so/g/cat)\n[x](https://evil.test", "http://tenor.com/view/cat"):
+            with self.subTest(source=source):
+                self.assertNotIn("source_url", client._normalize([{"url": URL, "source_url": source}], "gifs_so", 1, "")[0])
+                with self.assertRaises(client.GifError):
+                    client.prepare(URL, "gifs_so", source_url=source)
+        with self.assertRaises(client.GifError):
+            client.prepare("https://media.giphy.com/a.gif", "giphy", source_url=SOURCE)

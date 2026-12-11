@@ -195,7 +195,7 @@ Set `GIFS_API_KEY` if you want authenticated access, or explicitly enable anonym
 hermes config set plugins.entries.gifgrep.settings.gifs_so_anonymous true
 ```
 
-See [API documentation](https://gifs.so/docs) and [pricing](https://gifs.so/pricing) for current limits. No registration or paid upgrade is performed automatically. The REST adapter uses a fixed HTTPS endpoint, identifies the application, validates CDN URLs and does not retry authenticated failures anonymously. Recognized source links are preserved when available. Sponsor entries are not organic results; this plugin sends single reactions instead of rendering a browsing picker. Review the applicable sponsor, attribution and content requirements.
+See [API documentation](https://gifs.so/docs) and [pricing](https://gifs.so/pricing) for current limits. No registration or paid upgrade is performed automatically. The REST adapter uses a fixed HTTPS endpoint, identifies the application, validates CDN URLs and does not retry authenticated failures anonymously. Recognized original Tenor links and GIFs.so source pages are preserved when available. Pass the selected result's `source_url` to `gif_prepare` to include it in the returned Markdown. Arbitrary third-party links are not accepted. Sponsor entries are not organic results; this plugin sends single reactions instead of rendering a browsing picker. Review the applicable sponsor, attribution and content requirements.
 
 ### Result limits
 

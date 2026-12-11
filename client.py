@@ -52,6 +52,13 @@ def media_url(value, provider):
         return False
 
 
+def source_url_valid(value):
+    # The documented gifs.so page and observed original Tenor links are not
+    # media fetch targets. Do not accept arbitrary link hosts or URL parameters.
+    return isinstance(value, str) and bool(re.fullmatch(
+        r"https://(?:gifs\.so/g|tenor\.com/view)/[A-Za-z0-9_-]{1,300}", value))
+
+
 def clean_text(value, limit):
     if not isinstance(value, str):
         return ""
@@ -219,7 +226,7 @@ def _normalize(rows, provider, limit, key):
                 item[field] = value
         if provider == "gifs_so":
             source = row.get("source_url")
-            if isinstance(source, str) and (not key or key not in source) and re.fullmatch(r"https://gifs\.so/g/[A-Za-z0-9_-]{1,200}", source):
+            if source_url_valid(source) and (not key or key not in source):
                 item["source_url"] = source
         output.append(item)
     return output
@@ -276,7 +283,7 @@ def _search_gifs_so(query, limit, *, anonymous=False):
             for row in data["items"][:limit] if isinstance(row, dict)]
     return _normalize(rows, "gifs_so", limit, key)
 
-def prepare(url, provider="klipy", *, klipy_message_attribution=False):
+def prepare(url, provider="klipy", *, source_url=None, klipy_message_attribution=False):
     if provider not in KEYS or not media_url(url, provider):
         raise GifError("Expected an HTTPS GIF URL from the selected search provider's media CDN.")
     key = os.environ.get(KEYS[provider], "").strip()
@@ -290,4 +297,10 @@ def prepare(url, provider="klipy", *, klipy_message_attribution=False):
     markdown = f"![GIF]({url})"
     if attribution:
         markdown += "\n" + attribution
-    return {"provider": provider, "url": url, "attribution": attribution, "markdown": markdown}
+    result = {"provider": provider, "url": url, "attribution": attribution, "markdown": markdown}
+    if source_url is not None:
+        if provider != "gifs_so" or not source_url_valid(source_url) or (key and key in source_url):
+            raise GifError("Expected a recognized GIFs.so source URL.")
+        result["source_url"] = source_url
+        result["markdown"] += "\n[Source](" + source_url + ")"
+    return result
