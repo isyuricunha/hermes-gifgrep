@@ -8,13 +8,21 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         python: ['3.11', '3.12', '3.13', '3.14']
+        include:
+          - os: ubuntu-24.04-arm
+            python: '3.14'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
       - name: Install Hermes image library for batch tests
@@ -27,10 +35,15 @@ jobs:
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           cd "$tmp"
-          archive=gifgrep_0.4.6_linux_amd64.tar.gz
+          case "$(uname -m)" in
+            x86_64) arch=amd64 ;;
+            aarch64) arch=arm64 ;;
+            *) echo "Unsupported runner architecture" >&2; exit 1 ;;
+          esac
+          archive="gifgrep_0.4.6_linux_${arch}.tar.gz"
           base=https://github.com/steipete/gifgrep/releases/download/v0.4.6
-          curl --fail --silent --show-error --location "$base/$archive" -o "$archive"
-          curl --fail --silent --show-error --location "$base/SHA256SUMS" -o SHA256SUMS
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 90 "$base/$archive" -o "$archive"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 90 "$base/SHA256SUMS" -o SHA256SUMS
           grep -E "[[:space:]]$archive$" SHA256SUMS | sha256sum --check -
           tar -xzf "$archive"
           install -m 0755 "$(find . -type f -name gifgrep -print -quit)" "$RUNNER_TEMP/gifgrep"
@@ -40,6 +53,7 @@ jobs:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
       issues: write
@@ -48,10 +62,10 @@ jobs:
       group: semantic-release-main
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: npm

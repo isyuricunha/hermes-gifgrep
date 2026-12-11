@@ -279,7 +279,7 @@ hermes plugins validate .
 hermes plugins doctor --ci .
 ```
 
-The standard-library adapters use bounded responses, timeouts, CDN allowlists and sanitized errors. CI tests Python 3.11–3.14 on Linux, exercises real gifgrep extraction with a checksum-verified CLI on Python 3.14, and publishes releases via Semantic Release.
+The standard-library adapters use bounded responses, timeouts, CDN allowlists and sanitized errors. CI tests Python 3.11–3.14 on Linux AMD64 and Python 3.14 on Linux ARM64, exercises real gifgrep extraction with architecture-matched checksum-verified binaries, and publishes releases via Semantic Release. GitHub Actions are pinned to verified stable release commits.
 
 Individual authenticated GIPHY/KLIPY and anonymous GIFs.so searches and Telegram delivery have been tested. Visual extraction has been tested with synthetic GIFs and real GIFs.so media on Linux ARM64, including Hermes local resolution and native multimodal image preparation. Individual still/sheet and federated search were validated through real Telegram conversations. Batch preparation, concurrent extraction and native multimodal dispatch are tested; batch visual inference through a chat model remains to be verified. Cross-search concurrency, independent failures and routing are tested offline; live federated use remains subject to applicable provider approvals. Discord delivery, provider production approvals and broader GIFs.so source-link compatibility remain unverified.
 
