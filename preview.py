@@ -326,15 +326,22 @@ def inspect_batch(ctx, *, urls, question=None, frames=4, task_id=None, parent_ag
         # Keep native image results intact. Attach the preparation statuses to the text
         # part; native and auxiliary vision share the same candidate numbering.
         summary = "GIF candidate preparation: " + json.dumps(statuses, ensure_ascii=False)
+        def unexpected():
+            return json.dumps({"success": False, "candidates": statuses, "error": "Unexpected vision response."})
+
         if isinstance(result, dict) and result.get("_multimodal") is True:
-            return {**result, "content": [{"type": "text", "text": summary}, *result["content"]],
-                    "text_summary": summary + " " + result.get("text_summary", "")}
+            content = result.get("content")
+            if not isinstance(content, list) or not content or any(not isinstance(part, dict) for part in content):
+                return unexpected()
+            original_summary = result.get("text_summary")
+            return {**result, "content": [{"type": "text", "text": summary}, *content],
+                    "text_summary": summary + (" " + original_summary if isinstance(original_summary, str) else "")}
         try:
-            parsed = json.loads(result)
+            parsed = result if isinstance(result, dict) else json.loads(result)
         except (TypeError, ValueError):
-            return json.dumps({"success": False, "candidates": statuses, "error": "Unexpected vision response."})
+            return unexpected()
         if not isinstance(parsed, dict):
-            return json.dumps({"success": False, "candidates": statuses, "error": "Unexpected vision response."})
+            return unexpected()
         return json.dumps({**parsed, "candidates": statuses}, ensure_ascii=False)
     finally:
         _BATCHES.release()

@@ -82,6 +82,23 @@ class BatchTest(unittest.TestCase):
             preview.inspect_batch(ctx, urls=URLS[:1], max_download_mib=20)
             download.assert_called_once_with(URLS[0], 20 * 1024 * 1024)
 
+    def test_vision_response_contract_errors_keep_candidate_statuses(self):
+        with patch.dict(sys.modules, vision_modules()), patch.object(preview.shutil, "which", return_value="/bin/gifgrep"), \
+             patch.object(preview, "_download", return_value=b"fixture"), patch.object(preview, "extract_png", return_value=png()):
+            ctx = Mock()
+            for invalid in (None, "not JSON", "[]", {"_multimodal": True}, {"_multimodal": True, "content": "invalid"}):
+                ctx.dispatch_tool.return_value = invalid
+                result = json.loads(preview.inspect_batch(ctx, urls=URLS[:1]))
+                self.assertFalse(result["success"])
+                self.assertEqual(result["candidates"][0]["status"], "ok")
+            ctx.dispatch_tool.return_value = {"success": False, "error": "vision unavailable"}
+            result = json.loads(preview.inspect_batch(ctx, urls=URLS[:1]))
+            self.assertEqual(result["error"], "vision unavailable")
+            ctx.dispatch_tool.return_value = {"_multimodal": True, "content": [{"type": "text", "text": "visible"}], "text_summary": None}
+            result = preview.inspect_batch(ctx, urls=URLS[:1])
+            self.assertTrue(result["_multimodal"])
+            self.assertIn("GIF candidate preparation", result["text_summary"])
+
     def test_cross_opt_in(self):
         urls = [URLS[0], "https://static.klipy.com/a.gif"]
         with patch.dict(sys.modules, vision_modules()), patch.object(preview.shutil, "which", return_value="/bin/gifgrep"), \
