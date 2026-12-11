@@ -43,8 +43,15 @@ class PluginTest(unittest.TestCase):
         for name in ("gif_prepare", "gif_react"):
             description = tools[name]["schema"]["description"]
             self.assertIn("as the final block", description)
+            self.assertIn("before writing any user-visible reply text", description)
+            self.assertIn("emit only the tool call and wait for its result", description)
+            self.assertIn("After all tools finish", description)
             self.assertIn("Do not write anything after it", description)
+        self.assertIn("before writing any user-visible reply text", tools["gif_search"]["schema"]["description"])
         skill = (ROOT / "skills/gifgrep/SKILL.md").read_text()
+        self.assertIn("Tools first, reply last.", skill)
+        self.assertIn("emit tool calls only", skill)
+        self.assertIn("After the last tool result", skill)
         self.assertIn("Do not extract the credit into the conversational text", skill)
         self.assertIn("This rule applies equally to gif_react and gif_prepare", skill)
 
