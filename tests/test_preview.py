@@ -56,6 +56,31 @@ class PreviewTest(unittest.TestCase):
             with self.assertRaises(GifError):
                 preview._gif_info(data)
 
+    def test_download_checks_deadline_on_transport_chunks(self):
+        tools = types.ModuleType("tools")
+        tools.__path__ = []
+        url_safety = types.ModuleType("tools.url_safety")
+        website_policy = types.ModuleType("tools.website_policy")
+        website_policy.check_website_access = Mock(return_value=None)
+        response = Mock(status_code=200, headers={})
+        response.iter_raw.return_value = iter([b"a", b"b"])
+        client = Mock()
+        client.stream.return_value = Mock()
+        client.stream.return_value.__enter__ = Mock(return_value=response)
+        client.stream.return_value.__exit__ = Mock(return_value=False)
+        wrapper = Mock()
+        wrapper.__enter__ = Mock(return_value=client)
+        wrapper.__exit__ = Mock(return_value=False)
+        url_safety.create_ssrf_safe_client = Mock(return_value=wrapper)
+        with patch.dict(sys.modules, {"tools": tools, "tools.url_safety": url_safety,
+                                     "tools.website_policy": website_policy}), \
+             patch.object(preview.time, "monotonic", side_effect=[0, 1, 21]):
+            with self.assertRaisesRegex(GifError, "timed out"):
+                preview._download("https://media.giphy.com/a.gif")
+        response.iter_raw.assert_called_once_with()
+        self.assertFalse(url_safety.create_ssrf_safe_client.call_args.kwargs["follow_redirects"])
+        self.assertFalse(url_safety.create_ssrf_safe_client.call_args.kwargs["trust_env"])
+
     def test_input_limits_before_io(self):
         with patch.dict(sys.modules, vision_modules()), patch.object(preview, "_download") as get:
             for kwargs in ({"at": -1}, {"at": float("nan")}, {"at": True}, {"at": 10**1000}, {"question": "x"*501}):

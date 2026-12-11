@@ -112,12 +112,16 @@ def _download(url, max_bytes=MAX_GIF_BYTES):
                 if size and int(size) > max_bytes:
                     raise GifError(f"GIF exceeds the {max_bytes // (1024 * 1024)} MiB download limit.")
                 data = bytearray()
-                for chunk in response.iter_raw(chunk_size=65536):
+                # Let HTTPX yield transport chunks immediately. Rebuffering into
+                # fixed 64 KiB blocks can hide a slow trickle from our deadline.
+                for chunk in response.iter_raw():
                     if time.monotonic() > deadline:
                         raise GifError("GIF download timed out.")
                     data.extend(chunk)
                     if len(data) > max_bytes:
                         raise GifError(f"GIF exceeds the {max_bytes // (1024 * 1024)} MiB download limit.")
+                if time.monotonic() > deadline:
+                    raise GifError("GIF download timed out.")
                 return bytes(data)
     except GifError:
         raise
