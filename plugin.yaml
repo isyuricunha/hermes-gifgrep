@@ -89,4 +89,4 @@ config_schema:
   stale_gif_guard_enabled:
     type: bool
     default: false
-    description: Suppress previously delivered managed GIF tags unless selected again or explicitly requested in this Telegram turn.
+    description: Suppress duplicate, opted-out and historical managed GIF attachments without a valid current-turn delivery selection or explicit resend.

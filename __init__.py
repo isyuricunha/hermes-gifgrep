@@ -84,7 +84,7 @@ def register(ctx):
         name="gif_prepare", toolset="gifgrep",
         schema=schema("gif_prepare", "Prepare a selected GIF URL from gif_search with its actual provider for native Markdown delivery. Does not send it. Call before writing any user-visible reply text; emit only the tool call and wait for its result. After all tools finish, compose one final reply with the entire returned Markdown unchanged as the final block. Credits and source URLs are already included in the image caption; do not repeat them in the reply. Do not write anything after it.",
                       {"url": {"type": "string", "maxLength": 4096}, "provider": PROVIDER,
-                       "attach_to_reply": {"type": "boolean", "default": True, "description": "Set false for preparation or diagnostics without automatic attachment."},
+                       "attach_to_reply": {"type": "boolean", "default": True, "description": "Set false for preparation or diagnostics without delivery. Do not embed this result."},
                        "source_url": {"type": "string", "maxLength": 400, "description": "For GIFs.so, pass the original source_url from the chosen search result when present."}}, ["url"]),
         handler=configured_prepare, emoji="🎞️")
     def preview_handler(mode):
@@ -196,7 +196,7 @@ def register(ctx):
         schema=schema("gif_react", "Get one random anime reaction GIF from free keyless Gifukai or Nekos.best by action. Returns ready-to-send Markdown. Call before writing any user-visible reply text; emit only the tool call and wait for its result. After all tools finish, compose one final reply with the entire returned Markdown unchanged as the final block. Credits and source URLs are already included in the image caption; do not repeat them in the reply. Do not write anything after it. Does not send media. Omit provider to prefer enabled Gifukai when it supports the action, otherwise use enabled Nekos.best for supported actions without pairing. Implicit requests may fall back on transient failure or no match when enabled. Explicit provider never falls back.",
                       {"action": {"type": "string", "enum": sorted(set(ACTIONS) | set(nekos_best.ACTIONS))},
                        "provider": {"type": "string", "enum": ["gifukai", "nekos_best"]},
-                       "attach_to_reply": {"type": "boolean", "default": True, "description": "Set false for candidate inspection or diagnostics without automatic attachment."},
+                       "attach_to_reply": {"type": "boolean", "default": True, "description": "Set false for candidate inspection or diagnostics without delivery. Do not embed this result."},
                        "pairing": {"type": "string", "enum": list(PAIRINGS),
                                    "description": "Gifukai only: f/m solo; ff/fm/mf/mm actor then recipient."}},
                       ["action"]),

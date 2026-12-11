@@ -2,19 +2,18 @@
 from collections import OrderedDict
 from dataclasses import dataclass, field
 import hashlib
-import json
 import logging
 import re
 from threading import Lock
 from time import monotonic
 
-from .client import ATTRIBUTION, media_url, source_url_valid, delivery_markdown
-from .stale_media import fingerprint, history_snapshot, strip_stale
+from .stale_media import (DELIVERY_TOOLS, candidate_from_result, exact_fingerprint,
+                          fingerprint, history_snapshot, resend_request, strip_stale)
 
 log = logging.getLogger(__name__)
 MAX_TURNS = 256
+MAX_TURN_SELECTIONS = 256
 TTL = 6 * 3600
-DELIVERY_TOOLS = {"gif_react", "gif_prepare"}
 # Never add a GIF to a silence marker, existing media, or link-only reply.
 MEDIA = re.compile(r"!\[|<img\b|\bMEDIA:|https?://\S+\.gif\b", re.I)
 SILENCE = re.compile(r"^[\s\[\]*_`.!-]*(?:no[_ ]reply|silent|no[_ ]response|静默|沉默|审核|\(empty\))[\s\[\]*_`.!-]*$", re.I)
@@ -28,8 +27,12 @@ class Turn:
     eligible: bool = False
     final_digest: bytes | None = None
     historical: set = field(default_factory=set)
-    authorized: set = field(default_factory=set)
+    authorized: dict = field(default_factory=dict)
+    denied: set = field(default_factory=set)
     guard: bool = False
+    selection_count: int = 0
+    overflow: bool = False
+    resend_unresolved: bool = False
 
 
 def identity(session_id, turn_id):
@@ -42,39 +45,6 @@ def digest(text):
     if not isinstance(text, str) or not text.strip():
         return None
     return hashlib.sha256(text.strip().encode("utf-8")).digest()
-
-
-def candidate_from_result(tool_name, result):
-    if not isinstance(result, str) or len(result) > 16384:
-        return None
-    try:
-        data = json.loads(result)
-        if not isinstance(data, dict) or data.get("success") is not True:
-            return None
-        url, provider = data.get("url"), data.get("provider")
-        if not isinstance(provider, str) or not media_url(url, provider):
-            return None
-        if tool_name == "gif_react" and provider not in {"gifukai", "nekos_best"}:
-            return None
-        if tool_name == "gif_prepare" and provider not in {"giphy", "klipy", "gifs_so"}:
-            return None
-        credit = data.get("attribution")
-        source = data.get("source_url")
-        if not isinstance(credit, str) or (source is not None and
-                (provider != "gifs_so" or not source_url_valid(source))):
-            return None
-        if provider in ATTRIBUTION and credit not in ({ATTRIBUTION[provider], ""} if provider == "klipy" else {ATTRIBUTION[provider]}):
-            return None
-        if provider == "nekos_best" and credit:
-            return None
-        if provider == "gifukai" and (not credit.startswith("Anime: ") or re.search(r"(?i)(?:media|https?):", credit)):
-            return None
-        markdown = delivery_markdown(url, credit, source)
-        if markdown != data.get("markdown"):
-            return None
-        return url, markdown
-    except (ValueError, TypeError, RecursionError, UnicodeError):
-        return None
 
 
 class AttachmentRecovery:
@@ -97,7 +67,8 @@ class AttachmentRecovery:
         guard = self.guard_enabled()
         if not guard and not self.enabled():
             return
-        historical, allowed = history_snapshot(conversation_history, user_message) if guard else (set(), set())
+        historical, allowed = history_snapshot(conversation_history, user_message) if guard else (set(), {})
+        unresolved = guard and resend_request(user_message, historical) and not any(allowed.values())
         now = monotonic()
         with self.lock:
             for k in list(self.turns):
@@ -105,7 +76,10 @@ class AttachmentRecovery:
                     self.turns.pop(k)
             while len(self.turns) >= MAX_TURNS:
                 self.turns.popitem(last=False)
-            self.turns[key] = Turn(now, historical=historical, authorized=allowed, guard=guard)
+            self.turns[key] = Turn(now, historical=historical, authorized=allowed, guard=guard,
+                                   resend_unresolved=unresolved)
+        if unresolved:
+            return {"context": "GIF resend status: no unambiguous previously sent GIF is available in this turn's history. Ask which GIF the user means in their language. Do not call GIF tools or attach a new or previously inspected GIF for this resend."}
 
     def before_api(self, session_id="", turn_id="", **_):
         with self.lock:
@@ -127,11 +101,22 @@ class AttachmentRecovery:
             if not turn:
                 return
             turn.final_digest = None
+            if turn.resend_unresolved:
+                return
+            if turn.guard:
+                turn.selection_count += 1
+                if turn.selection_count > MAX_TURN_SELECTIONS:
+                    turn.overflow = True
+                    turn.eligible = False
+                    return
             if selected is None:
                 if isinstance(args, dict) and args.get("attach_to_reply") is False:
                     opted_out = candidate_from_result(tool_name, result) if status == "ok" else None
                     if opted_out:
-                        turn.authorized.discard(fingerprint(opted_out[0]))
+                        key = fingerprint(opted_out[0])
+                        if key is not None:
+                            turn.denied.add(key)
+                            turn.authorized.pop(key, None)
                 # Do not resurrect an earlier selection after a failed or opted-out call.
                 turn.eligible = False
                 return
@@ -139,8 +124,10 @@ class AttachmentRecovery:
                 turn.ambiguous = True
             turn.candidate = selected
             turn.eligible = True
-            if turn.guard and len(turn.authorized) < 256:
-                turn.authorized.add(fingerprint(selected[0]))
+            if turn.guard:
+                key = fingerprint(selected[0])
+                if key is not None:
+                    turn.authorized.setdefault(key, set()).add(exact_fingerprint(selected[0]))
 
     def after_api(self, session_id="", turn_id="", finish_reason=None, assistant_message=None,
                   assistant_tool_call_count=None, **_):
@@ -174,13 +161,13 @@ class AttachmentRecovery:
             return None
         text = response_text
         if turn.guard and self.guard_enabled():
-            text, removed = strip_stale(text, turn.historical, turn.authorized)
+            text, removed = strip_stale(text, turn.historical, turn.authorized, turn.denied, block_all=turn.overflow or turn.resend_unresolved)
             if removed:
-                log.info("Suppressed historical GIF attachment without current-turn selection")
+                log.info("Suppressed stale, opted-out, or duplicate GIF attachment")
                 # The native hook cannot return an empty replacement.
-                if not text and not (turn.candidate and turn.eligible and not turn.ambiguous and self.enabled()):
+                if not text and not (turn.candidate and turn.eligible and not turn.ambiguous and not turn.overflow and not turn.resend_unresolved and self.enabled()):
                     text = "No new GIF was selected."
-        if (turn.candidate and turn.eligible and not turn.ambiguous and self.enabled()):
+        if (turn.candidate and turn.eligible and not turn.ambiguous and not turn.overflow and not turn.resend_unresolved and self.enabled()):
             url, markdown = turn.candidate
             if url not in text and not MEDIA.search(text) and not SILENCE.fullmatch(text):
                 log.info("Recovered omitted GIF attachment in final reply")

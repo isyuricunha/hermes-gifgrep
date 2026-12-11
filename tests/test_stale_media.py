@@ -2,7 +2,7 @@ import json
 from importlib import import_module
 from types import SimpleNamespace
 from unittest import TestCase
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from test_gifukai import plugin, client, URL as GIFUKAI_URL
 
@@ -25,7 +25,7 @@ class StaleGuardTest(TestCase):
         self.history = [{"role": "assistant", "content": "Previous reply\n\n" + OLD}]
 
     def begin(self, user="Gostei do GIF", history=None, **extra):
-        self.guard.begin(**self.key, user_message=user,
+        return self.guard.begin(**self.key, user_message=user,
                          conversation_history=self.history if history is None else history, **extra)
 
     def final(self, text):
@@ -123,6 +123,141 @@ class StaleGuardTest(TestCase):
     def test_stale_only_final_nonempty(self):
         self.begin()
         self.assertEqual(self.final(OLD), "No new GIF was selected.")
+
+    def test_deduplication_preserves_first_eligible_tag_and_other_media(self):
+        self.begin(history=[])
+        self.select(URL)
+        text = TEXT + "\n\n" + OLD + '\n<img src="' + URL + '">' + "\n\n![](https://example.test/image.png)"
+        self.assertEqual(self.final(text), TEXT + "\n\n" + OLD + "\n\n![](https://example.test/image.png)")
+        self.begin("manda o mesmo GIF de novo")
+        self.assertEqual(self.final(TEXT + "\n\n" + OLD + "\n\n" + OLD), TEXT + "\n\n" + OLD)
+
+    def test_distinct_gifs_and_other_images_are_not_deduplicated(self):
+        self.begin(history=[])
+        other = client.delivery_markdown(URL2)
+        image = "![](https://example.test/image.png)"
+        text = TEXT + "\n\n" + OLD + "\n" + other + "\n" + image + "\n" + image
+        self.assertIsNone(self.final(text))
+
+    def test_current_fresh_optout_blocks_manual_embedding_and_aliases(self):
+        for url in (URL, GIFUKAI_URL):
+            with self.subTest(url=url):
+                self.begin(history=[])
+                if url == URL:
+                    tag = self.select(url, attach=False)
+                else:
+                    tag = OLD2
+                    data = dict(success=True, provider="gifukai", url=url, attribution="Anime: Example Anime", markdown=tag)
+                    self.guard.after_tool(**self.key, tool_name="gif_react", args={"attach_to_reply": False},
+                                          result=json.dumps(data), status="ok")
+                self.assertEqual(self.final(TEXT + "\n\n" + tag + "\n![](" + url + "?variant=1)"), TEXT)
+
+    def test_optout_then_reselect_and_exact_url_authorization(self):
+        self.begin(history=[])
+        self.select(URL + "?variant=1")
+        self.select(URL, attach=False)
+        self.select(URL + "?variant=2")
+        tag = client.delivery_markdown(URL + "?variant=2", "Powered by GIPHY")
+        self.assertEqual(self.final(TEXT + "\n\n" + OLD + "\n\n" +
+                                    client.delivery_markdown(URL + "?variant=1") + "\n\n" + tag),
+                         TEXT + "\n\n" + tag)
+
+    def test_query_variants_for_all_providers_and_exact_resend(self):
+        urls = (URL, "https://static.klipy.com/a.gif", "https://media.gifs.so/assets/" + "a"*64 + ".gif",
+                GIFUKAI_URL, "https://nekos.best/api/v2/hug/4153fc98-80d6-4526-b5e1-61986ebfb3b9.gif")
+        for url in urls:
+            with self.subTest(url=url):
+                tag = client.delivery_markdown(url)
+                variant = client.delivery_markdown(url + "?tracking=1")
+                self.assertEqual(stale.fingerprint(url), stale.fingerprint(url + "?tracking=1"))
+                self.begin(history=[{"role": "assistant", "content": tag}])
+                self.assertEqual(self.final(TEXT + "\n\n" + variant), TEXT)
+                self.begin("manda o mesmo GIF de novo", history=[{"role": "assistant", "content": tag}])
+                self.assertEqual(self.final(TEXT + "\n\n" + variant + "\n\n" + tag), TEXT + "\n\n" + tag)
+
+    def test_query_variants_do_not_merge_distinct_assets_or_hosts(self):
+        self.assertNotEqual(stale.fingerprint(URL), stale.fingerprint(URL2))
+        self.assertNotEqual(stale.fingerprint(URL), stale.fingerprint("https://media1.giphy.com/a.gif"))
+        for bad in ("http://media.giphy.com/a.gif", "https://media.giphy.com.evil.test/a.gif",
+                    "https://user@media.giphy.com/a.gif", "https://media.giphy.com:444/a.gif",
+                    "https://media.giphy.com/a.gif#fragment"):
+            self.assertIsNone(stale.fingerprint(bad))
+        self.begin()
+        tag = client.delivery_markdown(URL + "?new=1", "Powered by GIPHY")
+        self.select(URL + "?new=1")
+        self.assertIsNone(self.final(TEXT + "\n\n" + tag))
+
+    def test_named_tool_only_history_and_explicit_url_reselection(self):
+        data = dict(success=True, **client.prepare(URL))
+        h = [{"role": "tool", "name": "gif_prepare", "content": json.dumps(data)}]
+        self.begin(history=h)
+        self.assertEqual(self.final(TEXT + "\n\n" + OLD), TEXT)
+        self.begin("manda o último GIF", history=h)
+        self.assertEqual(self.final(TEXT + "\n\n" + OLD), TEXT)
+        self.begin("envie " + URL, history=h)
+        self.assertIsNone(self.final(TEXT + "\n\n" + OLD))
+        self.begin(history=h)
+        self.select(URL)
+        self.assertIsNone(self.final(TEXT + "\n\n" + OLD))
+
+    def test_call_id_tool_history_and_malformed_or_unrelated_results(self):
+        data = dict(success=True, **client.prepare(URL))
+        call = {"role": "assistant", "tool_calls": [{"id": "x", "function": {"name": "gif_prepare"}}]}
+        result = {"role": "tool", "tool_call_id": "x", "content": json.dumps(data)}
+        self.begin(history=[call, result])
+        self.assertEqual(self.final(TEXT + "\n\n" + OLD), TEXT)
+        for h in ([{**result, "name": "terminal"}, call], [dict(result, content="bad JSON"), call],
+                  [{"role": "tool", "name": "terminal", "content": json.dumps(data)}],
+                  [{"role": "tool", "name": "gif_prepare", "content": json.dumps(dict(data, success=False))}],
+                  [{"role": "tool", "name": "gif_prepare", "content": json.dumps(dict(data, markdown="invalid"))}]):
+            self.begin(history=h)
+            self.assertIsNone(self.final(TEXT + "\n\n" + OLD))
+
+    def test_search_history_flat_and_cross_not_resend_target(self):
+        result = {"success": True, "results": [{"provider": "giphy", "url": URL}]}
+        cross = {"success": True, "groups": [{"provider": "giphy", "status": "ok", "results": result["results"]},
+                    {"provider": "klipy", "status": "error", "results": [{"provider": "klipy", "url": "https://static.klipy.com/a.gif"}]}]}
+        for data in (result, cross):
+            h = [{"role": "tool", "tool_name": "gif_search", "content": json.dumps(data)}]
+            self.begin("manda o último GIF", history=h)
+            self.assertEqual(self.final(TEXT + "\n\n" + OLD), TEXT)
+            self.begin(history=h + [{"role": "assistant", "content": OLD2}])
+            self.assertEqual(self.final(TEXT + "\n\n" + OLD + "\n\n" + OLD2), TEXT)
+            self.begin("manda o último GIF", history=[{"role": "assistant", "content": OLD2}] + h)
+            self.assertEqual(self.final(TEXT + "\n\n" + OLD + "\n\n" + OLD2), TEXT + "\n\n" + OLD2)
+
+    def test_unresolved_resend_blocks_even_new_selection_and_adds_context(self):
+        data = dict(success=True, **client.prepare(URL))
+        histories = ([], [{"role": "tool", "name": "gif_prepare", "content": json.dumps(data)}],
+                     [{"role": "assistant", "content": OLD + "\n" + OLD2}])
+        for history in histories:
+            for user in ("manda o último GIF", "reenvia o último GIF", "send the last GIF again"):
+                with self.subTest(history=history, user=user):
+                    context = self.begin(user, history)
+                    self.assertIn("Ask which GIF", context["context"])
+                    new = self.select(URL2)
+                    self.assertEqual(self.final(TEXT + "\n\n" + new), TEXT)
+                    self.begin(user, history)
+                    self.select(URL2)
+                    self.assertIsNone(self.final(TEXT))
+
+    def test_new_or_exact_resend_remains_available(self):
+        self.assertIsNone(self.begin("manda o mesmo GIF de novo"))
+        self.assertIsNone(self.final(TEXT + "\n\n" + OLD))
+        self.assertIsNone(self.begin("manda um GIF de novo", history=[]))
+        new = self.select(URL2)
+        self.assertEqual(self.final(TEXT), TEXT + "\n\n" + new)
+        self.assertIsNone(self.begin("manda esse de novo", history=[]))
+        self.assertIsNone(self.final(TEXT))
+
+    def test_selection_overflow_fails_closed_and_preserves_other_media(self):
+        self.begin(history=[])
+        with patch.object(attachment, "MAX_TURN_SELECTIONS", 2):
+            self.select(URL)
+            self.select(URL2, attach=False)
+            self.select(URL)
+        image = "![](https://example.test/image.png)"
+        self.assertEqual(self.final(TEXT + "\n\n" + OLD + "\n\n" + image), TEXT + "\n\n" + image)
 
     def test_multimodal_history_and_bounds(self):
         known, _ = stale.history_snapshot([{"role": "assistant",
